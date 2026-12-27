@@ -10,7 +10,7 @@ A client library for [VersaTiles containers](https://github.com/versatiles-org/v
 
 `npm i @versatiles/container`
 
-Requires Node.js 22.15 or newer, since Zstandard decompression uses the built-in `node:zlib` zstd support.
+In Node, it requires version 22.15 or newer, since Zstandard decompression uses the built-in `node:zlib` zstd support.
 
 # Usage Examples
 
@@ -97,6 +97,60 @@ const container = new Container(myReader);
 const header = await container.getHeader();
 ```
 
+# Usage in the browser
+
+`@versatiles/container/browser` reads containers directly from a web server, without a tile server. The server must support
+range requests and, if it is on another origin, allow the page to read its responses (CORS). It should
+also list `content-range` in `access-control-expose-headers`, so that the responses can be checked completely.
+
+## Show a container in MapLibre
+
+```ts
+import { addProtocol, Map } from "maplibre-gl";
+import { createProtocol } from "@versatiles/container/browser";
+
+addProtocol("versatiles", createProtocol());
+
+const map = new Map({
+  container: "map",
+  style: {
+    version: 8,
+    sources: {
+      satellite: {
+        type: "raster",
+        url: "versatiles://https://download.versatiles.org/satellite-raster/satellite-raster.versatiles",
+      },
+    },
+    layers: [{ id: "satellite", type: "raster", source: "satellite" }],
+  },
+});
+```
+
+The zoom levels, the bounds and the attribution come from the container. Use `type: "vector"` for vector
+tiles and `type: "raster-dem"` for elevation data.
+
+## Read tiles
+
+The browser has a `Container` with the same methods as the one for Node. It takes a URL or a custom reader,
+and returns `Uint8Array` instead of `Buffer`:
+
+```ts
+import { Container } from "@versatiles/container/browser";
+
+const container = new Container("https://example.org/planet.versatiles");
+const tile = await container.getTileUncompressed(z, x, y);
+```
+
+`getTileJSON(container, tileUrlTemplate)` builds the TileJSON of a container.
+
+## Good to know
+
+- Every container uses Brotli. Browsers that can't decompress it themselves, such as Chrome, load a WASM
+  decoder of about 210 KB once. If your site has a Content Security Policy, it must allow `'wasm-unsafe-eval'` for them.
+- Tiles compressed with Zstandard can't be decompressed in the browser.
+- The index of a block of up to 256×256 tiles is loaded as a whole, which can take more than 400 KB. That is fine for
+  previews; use a tile server for busy maps.
+
 # API
 
 You can find a complete documentation of the API at
@@ -114,17 +168,28 @@ config:
 flowchart TB
 
 subgraph 0["src"]
-1["index.ts"]
+1["browser.ts"]
 subgraph 2["lib"]
-3["decompress.ts"]
-4["reader_file.ts"]
-5["reader_http.ts"]
-6["interfaces.ts"]
+3["container.ts"]
+4["decompress_browser.ts"]
+5["maplibre.ts"]
+6["reader_fetch.ts"]
+8["decompress.ts"]
+9["reader_file.ts"]
+A["reader_http.ts"]
+B["interfaces.ts"]
+C["reader.ts"]
 end
+7["index.ts"]
 end
 1-->3
 1-->4
 1-->5
+1-->6
+7-->3
+7-->8
+7-->9
+7-->A
 
 class 0,2 subgraphs;
 classDef subgraphs fill-opacity:0.1, fill:#888, color:#888, stroke:#888;
