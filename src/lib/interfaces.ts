@@ -1,3 +1,5 @@
+import type { IndexCache } from './index_cache.js';
+
 /**
  * Supported compression.
  * `'raw'` signifies that the data is uncompressed.
@@ -133,9 +135,12 @@ export interface TileIndex {
  *   index takes 16 bytes per tile, so about 1 MB for a full block of 256×256 tiles. Beyond the limit, the
  *   least recently used ones are dropped and read again when needed. `0` keeps none, `Infinity` keeps all.
  *   Defaults to 64 MB (67108864).
+ * @property {IndexCache} indexCache - Keeps the tile indexes instead, with one limit for all containers
+ *   that share it. Can't be combined with `maxIndexMemory`.
  */
 export interface OpenOptions {
 	tms?: boolean;
 	timeout?: number;
 	maxIndexMemory?: number;
+	indexCache?: IndexCache;
 }

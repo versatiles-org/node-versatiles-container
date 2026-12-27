@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { brotliCompressSync } from 'node:zlib';
-import { Container } from './index.js';
+import { Container, IndexCache } from './index.js';
 import type { Block, TileIndex } from './index.js';
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -628,7 +628,11 @@ describe('VersaTiles', () => {
 		 * A container with 4 blocks at zoom level 10, each with one row of 256 tiles. Every
 		 * tile holds the number of its block. `loads` lists the blocks whose index was read.
 		 */
-		function containerWithIndexes(maxIndexMemory?: number): {
+		function containerWithIndexes(
+			maxIndexMemory?: number,
+			indexCache?: IndexCache,
+		): {
+			container: TestContainer;
 			loads: number[];
 			getTile: (block: number) => Promise<number | undefined>;
 			blocksInMemory: () => Promise<number[]>;
@@ -680,10 +684,11 @@ describe('VersaTiles', () => {
 					}
 					return file.subarray(position, position + length);
 				},
-				{ maxIndexMemory },
+				{ maxIndexMemory, indexCache },
 			);
 
 			return {
+				container,
 				loads,
 				getTile: async (block) => (await container.getTile(10, 256 * block + 7, 0))?.[0],
 				blocksInMemory: async () =>
@@ -768,6 +773,58 @@ describe('VersaTiles', () => {
 			}));
 			for (const block of blocks) await container.getTileIndex(block);
 			expect(blocks.filter((block) => !block.tileIndex)).toEqual([blocks[0]]);
+		});
+
+		it('shares one limit between containers', async () => {
+			const cache = new IndexCache(3 * INDEX_SIZE);
+			const a = containerWithIndexes(undefined, cache);
+			const b = containerWithIndexes(undefined, cache);
+
+			// a single container can use all of it
+			for (const block of [0, 1, 2]) await a.getTile(block);
+			expect(await a.blocksInMemory()).toEqual([0, 1, 2]);
+			expect(cache.size).toBe(cache.maxSize);
+
+			// the least recently used one is dropped, whichever container it belongs to
+			await a.getTile(0);
+			expect(await b.getTile(1)).toBe(1);
+			expect(await a.blocksInMemory()).toEqual([0, 2]);
+			expect(await b.blocksInMemory()).toEqual([1]);
+			expect(cache.size).toBe(cache.maxSize);
+		});
+
+		it('stays within a shared limit with 100 containers', async () => {
+			const cache = new IndexCache(10 * INDEX_SIZE);
+			const containers = Array.from({ length: 100 }, () => containerWithIndexes(undefined, cache));
+			const blocks = [0, 1, 2, 3];
+			await Promise.all(
+				containers.map(async ({ getTile }) => {
+					expect(await Promise.all(blocks.map(getTile))).toEqual(blocks);
+				}),
+			);
+			expect(cache.size).toBe(10 * INDEX_SIZE);
+			const kept = await Promise.all(containers.map((c) => c.blocksInMemory()));
+			expect(kept.flat()).toHaveLength(10);
+		});
+
+		it('drops the indexes of a closed container from a shared cache', async () => {
+			const cache = new IndexCache();
+			const a = containerWithIndexes(undefined, cache);
+			const b = containerWithIndexes(undefined, cache);
+			await Promise.all([a.getTile(0), a.getTile(1), b.getTile(0)]);
+			expect(cache.size).toBe(3 * INDEX_SIZE);
+
+			const running = a.getTile(2);
+			await a.container.close();
+			expect(await running).toBe(2);
+			expect(cache.size).toBe(INDEX_SIZE);
+			expect(await b.blocksInMemory()).toEqual([0]);
+		});
+
+		it('rejects a limit for a container with a shared cache', () => {
+			expect(() => containerWithIndexes(1000, new IndexCache())).toThrow(
+				'use either indexCache or maxIndexMemory',
+			);
 		});
 
 		it.each([[-1], [NaN]])('rejects a limit of %s', (maxIndexMemory) => {

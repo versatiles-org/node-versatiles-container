@@ -15,9 +15,11 @@
 import getFetchReader from './lib/reader_fetch.js';
 import { ContainerBase } from './lib/container.js';
 import { decompress } from './lib/decompress_browser.js';
+import { getIndexCache } from './lib/index_cache.js';
 import type { OpenOptions, ReaderOf } from './lib/interfaces.js';
 import { createProtocolHandler } from './lib/maplibre.js';
 import type { ProtocolHandler } from './lib/maplibre.js';
+export { IndexCache } from './lib/index_cache.js';
 export type {
 	Block,
 	Compression,
@@ -42,6 +44,7 @@ export class Container extends ContainerBase<Uint8Array> {
 	 * @param options - Optional settings, see {@link OpenOptions}. `timeout` only applies to a URL.
 	 * @throws If `source` is neither a string nor a function.
 	 * @throws {RangeError} If `maxIndexMemory` is negative or not a number.
+	 * @throws If both `maxIndexMemory` and `indexCache` are given.
 	 */
 	public constructor(source: Reader | string, options?: OpenOptions) {
 		super(
@@ -60,7 +63,8 @@ function getReader(source: Reader | string, options?: OpenOptions): Reader {
 /**
  * Creates a handler for MapLibre's `addProtocol()`, which shows containers without a tile server.
  *
- * @param options - `timeout` and `maxIndexMemory` as in {@link OpenOptions}. They apply to each container.
+ * @param options - `timeout`, `maxIndexMemory` and `indexCache` as in {@link OpenOptions}. The limit for tile
+ *   indexes applies to all containers of the protocol together.
  *
  * @example
  * ```ts
@@ -75,8 +79,10 @@ function getReader(source: Reader | string, options?: OpenOptions): Reader {
  * ```
  */
 export function createProtocol(
-	options?: Pick<OpenOptions, 'maxIndexMemory' | 'timeout'>,
+	options?: Pick<OpenOptions, 'indexCache' | 'maxIndexMemory' | 'timeout'>,
 ): ProtocolHandler {
-	const { maxIndexMemory, timeout } = options ?? {};
-	return createProtocolHandler((url) => new Container(url, { maxIndexMemory, timeout }));
+	const indexCache = getIndexCache(options);
+	return createProtocolHandler(
+		(url) => new Container(url, { indexCache, timeout: options?.timeout }),
+	);
 }

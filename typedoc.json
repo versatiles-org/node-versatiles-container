@@ -1,4 +1,5 @@
 {
 	"$schema": "https://typedoc.org/schema.json",
-	"hostedBaseUrl": "https://versatiles.org/node-versatiles-container/"
+	"hostedBaseUrl": "https://versatiles.org/node-versatiles-container/",
+	"excludeInternal": true
 }

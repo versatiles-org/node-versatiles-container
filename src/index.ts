@@ -25,6 +25,7 @@ import { ContainerBase } from './lib/container.js';
 import { decompress } from './lib/decompress.js';
 import type { OpenOptions } from './lib/interfaces.js';
 import type { Reader } from './lib/reader.js';
+export { IndexCache } from './lib/index_cache.js';
 export type {
 	Block,
 	Compression,
@@ -50,6 +51,7 @@ export class Container extends ContainerBase<Buffer> {
 	 * @throws Will throw an error if the provided source is neither a string nor a Reader function.
 	 * @throws Will throw an error if `source` is a path to a file that cannot be opened.
 	 * @throws {RangeError} If `maxIndexMemory` is negative or not a number.
+	 * @throws If both `maxIndexMemory` and `indexCache` are given.
 	 */
 	public constructor(source: Reader | string, options?: OpenOptions) {
 		super(

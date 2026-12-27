@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { Container, createProtocol, getTileJSON } from './browser.js';
+import { Container, createProtocol, getTileJSON, IndexCache } from './browser.js';
 import { Container as NodeContainer } from './index.js';
 import { createProtocolHandler } from './lib/maplibre.js';
 import type { Reader } from './browser.js';
@@ -172,6 +172,30 @@ describe('protocol handler', () => {
 		await expect(createProtocol()({ url: URL }, new AbortController())).rejects.toThrow(
 			'Invalid tile URL',
 		);
+	});
+
+	it('has one limit for the tile indexes of all containers', async () => {
+		vi.stubGlobal('fetch', async (_url: string, { headers }: { headers: { range: string } }) => {
+			const [start, end] = headers.range.replace('bytes=', '').split('-').map(Number);
+			return new Response(file.slice(start, (end ?? 0) + 1), {
+				status: 206,
+				headers: { 'content-range': `bytes ${start}-${end}/${file.length}` },
+			});
+		});
+		try {
+			const indexCache = new IndexCache();
+			const handle = createProtocol({ indexCache });
+			const load = (name: string): Promise<unknown> =>
+				handle({ url: `versatiles://https://a.org/${name}/14/3740/4505` }, new AbortController());
+
+			await load('a.versatiles');
+			const { size } = indexCache;
+			expect(size).toBeGreaterThan(0);
+			await load('b.versatiles');
+			expect(indexCache.size).toBe(2 * size);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it('passes on the abort signal', async () => {

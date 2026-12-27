@@ -72,8 +72,19 @@ progressing download is not aborted. It has no effect on local files or on a cus
 
 `maxIndexMemory` limits the memory of each container. Finding a tile needs the index of its block, which takes about
 1 MB for a full block of 256×256 tiles. Beyond the limit, the least recently used indexes are dropped and read again when
-needed. A server with many open containers may want a lower limit, and one with a single large container a higher one.
-`0` keeps no indexes, and `Infinity` keeps all of them.
+needed. `0` keeps no indexes, and `Infinity` keeps all of them.
+
+If you open many containers, let them share one limit. A busy container can then use all of it:
+
+```ts
+import { Container, IndexCache } from "@versatiles/container";
+
+const indexCache = new IndexCache(128 * 1024 * 1024); // bytes for all containers together
+const osm = new Container("osm.versatiles", { indexCache });
+const satellite = new Container("satellite.versatiles", { indexCache });
+```
+
+`close()` drops the indexes of a container from the cache. `indexCache.size` tells how many bytes are in use.
 
 ## Handle missing tiles
 
@@ -202,27 +213,31 @@ subgraph 0["src"]
 1["browser.ts"]
 subgraph 2["lib"]
 3["container.ts"]
-4["decompress_browser.ts"]
-5["zstd_browser.ts"]
-6["maplibre.ts"]
-7["reader_fetch.ts"]
-9["decompress.ts"]
-A["reader_file.ts"]
-B["reader_http.ts"]
-C["interfaces.ts"]
-D["reader.ts"]
+4["index_cache.ts"]
+5["decompress_browser.ts"]
+6["zstd_browser.ts"]
+7["maplibre.ts"]
+8["reader_fetch.ts"]
+A["decompress.ts"]
+B["reader_file.ts"]
+C["reader_http.ts"]
+D["interfaces.ts"]
+E["reader.ts"]
 end
-8["index.ts"]
+9["index.ts"]
 end
 1-->3
+1-->5
 1-->4
-1-->6
 1-->7
-4-->5
-8-->3
-8-->9
-8-->A
-8-->B
+1-->8
+3-->4
+5-->6
+9-->3
+9-->A
+9-->4
+9-->B
+9-->C
 
 class 0,2 subgraphs;
 classDef subgraphs fill-opacity:0.1, fill:#888, color:#888, stroke:#888;
