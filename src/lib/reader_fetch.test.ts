@@ -84,6 +84,13 @@ describe('getFetchReader', () => {
 		},
 	);
 
+	it('bypasses the cache, which would serialize the requests in Chrome', async () => {
+		const spy = vi.spyOn(globalThis, 'fetch');
+		await read('/data');
+		expect(spy.mock.calls[0]?.[1]?.cache).toBe('no-store');
+		spy.mockRestore();
+	});
+
 	it('reads nothing without a request', async () => {
 		expect(await read('/404', 0, 0)).toBe('');
 	});

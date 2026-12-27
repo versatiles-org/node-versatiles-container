@@ -47,6 +47,9 @@ export default function getFetchReader(
 			restartTimer();
 			const response = await fetch(url, {
 				headers: { range: `bytes=${position}-${position + length - 1}` },
+				// Chrome's cache handles requests for the same URL one after the other, even if they are
+				// for different ranges. That made loading 12 tiles at once 6 times slower.
+				cache: 'no-store',
 				signal: controller.signal,
 			});
 			checkResponse(response, position, length);
