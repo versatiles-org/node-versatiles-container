@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-27
+
+### Features
+
+- decompress Zstandard in the browser with a WASM decoder ([6594de5](https://github.com/versatiles-org/node-versatiles-container/commit/6594de5f8ede0de05695fe57f129a59221f7feb3))
+
+### Build System
+
+- compile the official Zstandard decoder to WASM and check in CI that it is reproducible ([7ebe129](https://github.com/versatiles-org/node-versatiles-container/commit/7ebe129292b79dbe278a15b5cb31fff3645b029e))
+
+### CI/CD
+
+- open an issue when a new version of Zstandard is released ([a0ff825](https://github.com/versatiles-org/node-versatiles-container/commit/a0ff8258cca17805028f41b1a89ca6ff62069cd5))
+
 ## [2.2.0] - 2026-12-27
 
 ### Features
