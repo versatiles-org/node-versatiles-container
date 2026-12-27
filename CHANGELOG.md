@@ -5,6 +5,63 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-27
+
+### Features
+
+- read ranges with fetch and stop reading tiles that are no longer needed (#59) ([67840d1](https://github.com/versatiles-org/node-versatiles-container/commit/67840d192e9b347f8973a5a0cc38947d7cc53889))
+- decompress in the browser, with a WASM decoder where Brotli is missing (#59) ([4884ebb](https://github.com/versatiles-org/node-versatiles-container/commit/4884ebb5fdb025067830fb3b8c2e06e2df408147))
+- add an entry point for the browser with a MapLibre protocol (#59) ([1ee887a](https://github.com/versatiles-org/node-versatiles-container/commit/1ee887a5fb75df7cf9dea93aa4099388b909f9db))
+- limit the memory for tile indexes with the option maxIndexMemory, 64 MB by default ([9f72732](https://github.com/versatiles-org/node-versatiles-container/commit/9f7273288adf8714c700fa8fb24c55bf7ee8024a))
+
+### Bug Fixes
+
+- return no tiles instead of an error for containers without tiles ([3ac27ab](https://github.com/versatiles-org/node-versatiles-container/commit/3ac27abcd081a4eea466c3982ccdad00e56e3ae7))
+- **reader_file:** reject instead of returning zeros when the file has become shorter ([c89ad1b](https://github.com/versatiles-org/node-versatiles-container/commit/c89ad1b7f04ce9d8f608c3fe9418ee669033463b))
+- name the order of the rows in the TileJSON of containers opened with tms (#59) ([b7a3b5c](https://github.com/versatiles-org/node-versatiles-container/commit/b7a3b5c3d6d3256fa8f433006a43a97ab530585b))
+- **reader_http:** accept a content-range header without the total size ([48bc120](https://github.com/versatiles-org/node-versatiles-container/commit/48bc120c53a49f372ff12648adfaca9d22f34cd3))
+
+### Performance Improvements
+
+- read the header and each index only once when tiles are requested at the same time (#59) ([bc30c0f](https://github.com/versatiles-org/node-versatiles-container/commit/bc30c0f5ebb4a80fcb34d27a5abd0b910e5c0dfb))
+- load tiles at the same time in Chrome by bypassing its cache (#59) ([0ae0f55](https://github.com/versatiles-org/node-versatiles-container/commit/0ae0f55e05328197cd8ce8186147763aac6a0857))
+
+### Code Refactoring
+
+- separate container parsing from Node (#59) ([7afb350](https://github.com/versatiles-org/node-versatiles-container/commit/7afb350870b7b91409d4330c8ab4c467d6499da2))
+
+### Documentation
+
+- explain how to use containers in the browser (#59) ([1912806](https://github.com/versatiles-org/node-versatiles-container/commit/1912806aacad8fc903eca2ceb0dd3deb53f58f81))
+- describe the browser version, cancelling tiles and MapLibre's worker ([6fea473](https://github.com/versatiles-org/node-versatiles-container/commit/6fea473ba3a520c4a83c21eced910766e47fd7ee))
+
+### Tests
+
+- show containers in MapLibre in Chromium, Firefox and WebKit (#59) ([de88284](https://github.com/versatiles-org/node-versatiles-container/commit/de882844be3f50051b6e15c632b75d5dbd31b329))
+- listen on 127.0.0.1 only, so that other programs can't get the requests ([87e877e](https://github.com/versatiles-org/node-versatiles-container/commit/87e877e1159a8ea971b6b645f0dac5918b4b79b8))
+
+### Build System
+
+- **deps:** bump versatiles-org/node-release-tool/.github/workflows/release.yml ([8fb9e30](https://github.com/versatiles-org/node-versatiles-container/commit/8fb9e30afba30876fbaad8aa05011db24b899233))
+- remove the unused devDependency tsx ([953c610](https://github.com/versatiles-org/node-versatiles-container/commit/953c610dc5ce802c69898deff1b46417ac2f6145))
+
+### CI/CD
+
+- build the documentation on Ubuntu instead of macOS ([142a4b4](https://github.com/versatiles-org/node-versatiles-container/commit/142a4b4768c8561b8fd93b368dfca776f7a31741))
+- use the release workflow 3.0.1, which requires passing CI ([68a95d7](https://github.com/versatiles-org/node-versatiles-container/commit/68a95d7a558f4872904746c7676121755c0e71e9))
+- test on Node 22.15, 22, 24 and 26 and add one check for all jobs ([d3a3730](https://github.com/versatiles-org/node-versatiles-container/commit/d3a3730891696f3762bd02bca88901c514aea537))
+- run the browser tests on Ubuntu and check everything on one map per browser ([4a11a23](https://github.com/versatiles-org/node-versatiles-container/commit/4a11a23a3950509e9456779d8580e61771b145fb))
+- test Safari's engine on macOS if a runner is available within 5 minutes ([91d6bed](https://github.com/versatiles-org/node-versatiles-container/commit/91d6bedee6ce48e659b89a5435c1ab49773190d2))
+- make the log of the Safari test easier to read ([17aea1a](https://github.com/versatiles-org/node-versatiles-container/commit/17aea1a6038076c71afaf8ce510a4588d4d5bfb8))
+
+### Chores
+
+- update @versatiles/release-tool to version 2.23.0 ([12e556a](https://github.com/versatiles-org/node-versatiles-container/commit/12e556af87536db3f1118288607f5557f056791e))
+- add typedoc configuration file ([eaf8320](https://github.com/versatiles-org/node-versatiles-container/commit/eaf8320fb4abb3205965e56972126eab1dc92c63))
+- update devDependencies to latest versions ([ba5ff0e](https://github.com/versatiles-org/node-versatiles-container/commit/ba5ff0ecd1986b3b2b73464bcb8a039a08b52694))
+- add typedoc as a devDependency ([a3c9502](https://github.com/versatiles-org/node-versatiles-container/commit/a3c9502ce311cba7e55a5a1fc55d578dbd8cdbf3))
+- update devDependencies to latest versions ([cdfcfe4](https://github.com/versatiles-org/node-versatiles-container/commit/cdfcfe4058b93e15f6ca85fce50a8759e4523c1e))
+
 ## [2.1.2] - 2026-11-10
 
 ### Bug Fixes

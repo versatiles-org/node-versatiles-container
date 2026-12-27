@@ -1,6 +1,6 @@
 {
 	"name": "@versatiles/container",
-	"version": "2.1.2",
+	"version": "2.2.0",
 	"description": "Reads VersaTiles containers in Node and in the browser, and shows them in MapLibre",
 	"scripts": {
 		"build": "rm -rf dist && tsc -p tsconfig.build.json && npm run doc-graph",
