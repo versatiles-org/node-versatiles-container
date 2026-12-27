@@ -121,11 +121,15 @@ export class Container {
 
 	readonly #reader: Reader;
 
-	#header?: Header;
+	// The promises are kept rather than their results, so that calls which arrive while
+	// a read is still running share it. See `shareUntilFailed`.
+	readonly #header = new Map<'header', Promise<Header>>();
 
-	#metadata?: string;
+	readonly #metadata = new Map<'metadata', Promise<string | undefined>>();
 
-	#blockIndex?: Map<string, Block>;
+	readonly #blockIndex = new Map<'blockIndex', Promise<Map<string, Block>>>();
+
+	readonly #tileIndexes = new Map<Block, Promise<TileIndex>>();
 
 	/**
 	 * Constructs a new instance of the VersaTiles class.
@@ -165,9 +169,10 @@ export class Container {
 	 *   [container spec](https://github.com/versatiles-org/versatiles-spec/blob/main/v02/readme.md#2-general-guidelines).
 	 */
 	public async getHeader(): Promise<Header> {
-		// deliver if known
-		if (this.#header) return this.#header;
+		return shareUntilFailed(this.#header, 'header', () => this.#readHeader());
+	}
 
+	async #readHeader(): Promise<Header> {
 		const data = await this.read(0, 66);
 
 		// check magic bytes
@@ -212,7 +217,7 @@ export class Container {
 			data.readInt32BE(30) / 1e7,
 		];
 
-		this.#header = {
+		return {
 			magic,
 			version,
 			tileFormat,
@@ -226,8 +231,6 @@ export class Container {
 			blockIndexOffset,
 			blockIndexLength,
 		};
-
-		return this.#header;
 	}
 
 	/**
@@ -240,19 +243,15 @@ export class Container {
 	 *   container holds no metadata.
 	 */
 	public async getMetadata(): Promise<string | undefined> {
-		if (this.#metadata !== undefined) return this.#metadata;
+		return shareUntilFailed(this.#metadata, 'metadata', () => this.#readMetadata());
+	}
 
+	async #readMetadata(): Promise<string | undefined> {
 		const header = await this.getHeader();
+		if (header.metaLength === 0) return undefined;
 
-		if (header.metaLength === 0) {
-			this.#metadata = undefined;
-		} else {
-			let buffer: Buffer = await this.read(header.metaOffset, header.metaLength);
-			buffer = await decompress(buffer, header.tileCompression);
-			this.#metadata = buffer.toString();
-		}
-
-		return this.#metadata;
+		const buffer = await this.read(header.metaOffset, header.metaLength);
+		return (await decompress(buffer, header.tileCompression)).toString();
 	}
 
 	/**
@@ -346,8 +345,10 @@ export class Container {
 	 * @protected
 	 */
 	protected async getBlockIndex(): Promise<Map<string, Block>> {
-		if (this.#blockIndex) return this.#blockIndex;
+		return shareUntilFailed(this.#blockIndex, 'blockIndex', () => this.#readBlockIndex());
+	}
 
+	async #readBlockIndex(): Promise<Map<string, Block>> {
 		const header = await this.getHeader();
 
 		// read block_index buffer
@@ -379,9 +380,8 @@ export class Container {
 			}
 			blockIndex.set(key, b);
 		}
-		this.#blockIndex = blockIndex;
 
-		return this.#blockIndex;
+		return blockIndex;
 
 		function addBlock(
 			buffer: Buffer,
@@ -423,6 +423,16 @@ export class Container {
 	protected async getTileIndex(block: Block): Promise<TileIndex> {
 		if (block.tileIndex) return block.tileIndex;
 
+		block.tileIndex = await shareUntilFailed(this.#tileIndexes, block, () =>
+			this.#readTileIndex(block),
+		);
+		// the block holds the result now
+		this.#tileIndexes.delete(block);
+
+		return block.tileIndex;
+	}
+
+	async #readTileIndex(block: Block): Promise<TileIndex> {
 		let buffer = await this.read(block.tileIndexOffset, block.tileIndexLength);
 		buffer = await decompress(buffer, 'br');
 
@@ -446,9 +456,7 @@ export class Container {
 			lengths[i] = buffer.readUInt32BE(12 * i + 8);
 		}
 
-		block.tileIndex = { offsets, lengths };
-
-		return block.tileIndex;
+		return { offsets, lengths };
 	}
 
 	/**
@@ -476,4 +484,22 @@ export class Container {
 		if (length === 0) return Buffer.allocUnsafe(0);
 		return this.#reader(offset, length);
 	}
+}
+
+/**
+ * Returns the promise stored under `key`, or calls `load` and stores its promise. A failed
+ * promise is removed again, so that the next call makes a new attempt.
+ */
+function shareUntilFailed<K, V>(
+	promises: Map<K, Promise<V>>,
+	key: K,
+	load: () => Promise<V>,
+): Promise<V> {
+	const known = promises.get(key);
+	if (known) return known;
+
+	const promise = load();
+	promises.set(key, promise);
+	promise.catch(() => promises.delete(key));
+	return promise;
 }

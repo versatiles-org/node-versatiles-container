@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { brotliCompressSync } from 'node:zlib';
 import { Container } from './index.js';
 import type { Block, TileIndex } from './index.js';
@@ -606,6 +607,69 @@ describe('VersaTiles', () => {
 			} satisfies Block;
 
 			await expect(container.getTileIndex(block)).rejects.toThrow('safe integer range');
+		});
+	});
+
+	describe('concurrent calls', () => {
+		/** The test file behind a reader that counts how often each range is read. */
+		function countingContainer(): {
+			container: Container;
+			reads: Map<string, number>;
+			failNext: () => void;
+		} {
+			const file = readFileSync(TESTFILE);
+			const reads = new Map<string, number>();
+			let fail = false;
+			const container = new Container(async (position, length) => {
+				const key = `${position}+${length}`;
+				reads.set(key, (reads.get(key) ?? 0) + 1);
+				if (fail) {
+					fail = false;
+					throw new Error('connection lost');
+				}
+				return file.subarray(position, position + length);
+			});
+			return { container, reads, failNext: () => (fail = true) };
+		}
+
+		const coordinates = [4505, 4506, 4507].flatMap((y) =>
+			[3740, 3741, 3742, 3743].map((x): [number, number, number] => [14, x, y]),
+		);
+
+		it('should read the header and each index only once', async () => {
+			const { container, reads } = countingContainer();
+			const tiles = await Promise.all(coordinates.map((c) => container.getTile(...c)));
+
+			expect(tiles.filter((tile) => tile !== null)).toHaveLength(12);
+			// the header, the block index, one tile index and the 12 tiles
+			expect([...reads.values()]).toEqual(Array(15).fill(1));
+		});
+
+		it('should read the metadata only once', async () => {
+			const { container, reads } = countingContainer();
+			const [a, b] = await Promise.all([container.getMetadata(), container.getMetadata()]);
+			expect(a).toBe(b);
+			expect(await container.getMetadata()).toBe(a);
+			expect([...reads.values()]).toEqual([1, 1]);
+		});
+
+		it.each([
+			['header', 0],
+			['block index', 1],
+			['tile index', 2],
+		])('should read the %s again after a failure', async (_name, readsBefore) => {
+			const { container, reads, failNext } = countingContainer();
+			// load what comes before the read that shall fail
+			if (readsBefore >= 1) await container.getHeader();
+			if (readsBefore >= 2) await container.getTile(8, 0, 0);
+			expect(reads.size).toBe(readsBefore);
+
+			failNext();
+			const failed = await Promise.allSettled(coordinates.map((c) => container.getTile(...c)));
+			expect(failed.map((result) => result.status)).toEqual(Array(12).fill('rejected'));
+
+			await expect(container.getTile(14, 3740, 4505)).resolves.not.toBeNull();
+			expect([...reads.values()][readsBefore]).toBe(2);
 		});
 	});
 
