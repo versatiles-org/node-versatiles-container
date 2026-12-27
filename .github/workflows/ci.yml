@@ -96,6 +96,21 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
+  wasm:
+    name: Rebuild the Zstandard decoder
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build
+        run: npm run build:wasm
+
+      - name: Check that it is the committed one
+        run: git diff --exit-code --stat wasm
+
   safari:
     name: Safari, if a macOS runner is available
     runs-on: ubuntu-latest
@@ -131,15 +146,16 @@ jobs:
   result:
     name: Lint and test
     if: always()
-    needs: [test, browser, safari]
+    needs: [test, browser, wasm, safari]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - name: Check the results of the other jobs
         run: |
-          echo "Node: $TEST, browsers: $BROWSER, Safari: $SAFARI"
-          test "$TEST" = success && test "$BROWSER" = success && test "$SAFARI" = success
+          echo "Node: $TEST, browsers: $BROWSER, WASM: $WASM, Safari: $SAFARI"
+          test "$TEST" = success && test "$BROWSER" = success && test "$WASM" = success && test "$SAFARI" = success
         env:
           TEST: ${{ needs.test.result }}
           BROWSER: ${{ needs.browser.result }}
+          WASM: ${{ needs.wasm.result }}
           SAFARI: ${{ needs.safari.result }}

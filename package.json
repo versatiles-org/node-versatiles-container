@@ -3,6 +3,7 @@
 	"version": "2.2.0",
 	"description": "Reads VersaTiles containers in Node and in the browser, and shows them in MapLibre",
 	"scripts": {
+		"build:wasm": "docker build --output wasm wasm",
 		"build": "rm -rf dist && tsc -p tsconfig.build.json && npm run doc-graph",
 		"check": "npm run format:check && npm run lint && npm run build && npm run test",
 		"doc": "npm run doc-typescript && npm run doc-graph",
@@ -20,7 +21,9 @@
 	},
 	"files": [
 		"dist/**/*.js",
-		"dist/**/*.d.ts"
+		"dist/**/*.d.ts",
+		"wasm/zstd.wasm",
+		"wasm/LICENSE-zstd.txt"
 	],
 	"repository": {
 		"type": "git",
