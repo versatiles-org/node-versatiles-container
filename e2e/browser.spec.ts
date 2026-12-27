@@ -55,6 +55,8 @@ test('shows containers in MapLibre', async ({ page, browserName }) => {
 
 	// Chromium always tests the WASM decoder, even once it can decompress Brotli itself, and
 	// Firefox always tests the native one. WebKit has a native one on macOS, but not on Linux.
+	const native =
+		browserName === 'webkit' ? process.platform === 'darwin' : browserName === 'firefox';
 	if (browserName === 'chromium') await removeBrotli(page);
 
 	await test.step('draws the map without errors', async () => {
@@ -89,8 +91,7 @@ test('shows containers in MapLibre', async ({ page, browserName }) => {
 	});
 
 	await test.step('decompresses Brotli natively, or else with the WASM decoder', async () => {
-		const native = await hasBrotli(page);
-		if (browserName !== 'webkit') expect.soft(native).toBe(browserName === 'firefox');
+		expect.soft(await hasBrotli(page)).toBe(native);
 		expect.soft(wasm).toHaveLength(native ? 0 : 1);
 	});
 });

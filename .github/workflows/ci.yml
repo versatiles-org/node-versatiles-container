@@ -96,19 +96,50 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
+  safari:
+    name: Safari, if a macOS runner is available
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: write # start safari.yml
+      contents: read
+    steps:
+      # Branches of this repository are tested when they are pushed. Forks may not start workflows.
+      - name: Skip pull requests
+        if: github.event_name == 'pull_request'
+        env:
+          FORK: ${{ github.event.pull_request.head.repo.fork }}
+        run: |
+          if [ "$FORK" = true ]; then
+            echo "::warning title=Safari was not tested::Pull requests from forks can't start the test."
+          else
+            echo "The run for the push tests Safari."
+          fi
+
+      - name: Checkout
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@v7
+
+      - name: Test in Safari
+        if: github.event_name != 'pull_request'
+        run: .github/scripts/test-safari.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # The branch rule of `main` requires a check with this name. It stands for all the jobs above,
   # so the rule stays the same when they change.
   result:
     name: Lint and test
     if: always()
-    needs: [test, browser]
+    needs: [test, browser, safari]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - name: Check the results of the other jobs
         run: |
-          echo "Node: $TEST, browsers: $BROWSER"
-          test "$TEST" = success && test "$BROWSER" = success
+          echo "Node: $TEST, browsers: $BROWSER, Safari: $SAFARI"
+          test "$TEST" = success && test "$BROWSER" = success && test "$SAFARI" = success
         env:
           TEST: ${{ needs.test.result }}
           BROWSER: ${{ needs.browser.result }}
+          SAFARI: ${{ needs.safari.result }}

@@ -1,0 +1,59 @@
+name: Safari
+
+# Runs the browser tests in Playwright's WebKit on macOS, which is closest to Safari and has its
+# native Brotli. ci.yml starts it and waits for the result, but only for a while, because macOS
+# runners can take long to become available. It isn't started by pushes, because `vrt release`
+# would wait for it then.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit to test. By default the latest one of the branch.
+        type: string
+
+# Only the latest commit of a branch matters
+concurrency:
+  group: safari-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+env:
+  FORCE_COLOR: 1
+
+jobs:
+  safari:
+    name: Browser tests
+    runs-on: macos-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install browser
+        run: npx playwright install webkit
+
+      - name: Browser tests
+        run: npm run test:e2e -- --project webkit
+
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
