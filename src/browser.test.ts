@@ -104,6 +104,11 @@ describe('getTileJSON', () => {
 		expect(tileJSON).not.toHaveProperty('scheme');
 	});
 
+	it('names the order of the rows if it is not the usual one', async () => {
+		const container = new Container(readFile, { tms: true });
+		expect((await getTileJSON(container, 'x')).scheme).toBe('tms');
+	});
+
 	it('names the tile size and the elevation encoding as MapLibre does', async () => {
 		const container = modified(() => {}, { tile_size: 512, tile_schema: 'dem/terrarium' });
 		expect(await getTileJSON(container, 'x')).toMatchObject({

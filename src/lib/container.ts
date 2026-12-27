@@ -100,6 +100,11 @@ export abstract class ContainerBase<T extends Uint8Array> {
 		this.#source = source;
 	}
 
+	/** Whether y=0 is the southernmost row, as set with the option `tms`. */
+	public get tms(): boolean {
+		return this.#options.tms ?? false;
+	}
+
 	/**
 	 * Asynchronously retrieves the header information from the `.versatiles` container.
 	 *

@@ -8,6 +8,7 @@ export interface TileJSON {
 	maxzoom: number;
 	bounds?: [number, number, number, number];
 	attribution?: string;
+	scheme?: 'tms' | 'xyz';
 	vector_layers?: { id: string }[];
 	/** Read by MapLibre, not part of the TileJSON specification. */
 	tileSize?: number;
@@ -44,8 +45,9 @@ export async function getTileJSON(
 		maxzoom: header.zoomMax,
 	};
 
-	// `Container` returns the rows in the usual order, whatever the metadata says
+	// The order of the rows depends on the container's options, whatever the metadata says
 	delete tileJSON.scheme;
+	if (container.tms) tileJSON.scheme = 'tms';
 
 	const [west, south, east, north] = header.bbox;
 	if (west < east && south < north) tileJSON.bounds = [west, south, east, north];
