@@ -57,17 +57,23 @@ await container.close();
 
 ## Options
 
-Both options are optional:
+All options are optional:
 
 ```ts
 const container = new Container("https://example.org/planet.versatiles", {
   tms: true, // read y=0 as the southernmost row (TMS ordering); default false
   timeout: 30000, // idle timeout in ms for HTTP(S) sources; default 10000
+  maxIndexMemory: 256 * 1024 * 1024, // bytes of tile indexes to keep in memory; default 64 MB
 });
 ```
 
 `timeout` applies while waiting for response headers and between body chunks, so a slow but
 progressing download is not aborted. It has no effect on local files or on a custom reader.
+
+`maxIndexMemory` limits the memory of each container. Finding a tile needs the index of its block, which takes about
+1 MB for a full block of 256×256 tiles. Beyond the limit, the least recently used indexes are dropped and read again when
+needed. A server with many open containers may want a lower limit, and one with a single large container a higher one.
+`0` keeps no indexes, and `Infinity` keeps all of them.
 
 ## Handle missing tiles
 

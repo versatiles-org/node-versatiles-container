@@ -620,6 +620,163 @@ describe('VersaTiles', () => {
 		});
 	});
 
+	describe('maxIndexMemory', () => {
+		// a full row of 256 tiles, with 16 bytes per tile
+		const INDEX_SIZE = 4096;
+
+		/**
+		 * A container with 4 blocks at zoom level 10, each with one row of 256 tiles. Every
+		 * tile holds the number of its block. `loads` lists the blocks whose index was read.
+		 */
+		function containerWithIndexes(maxIndexMemory?: number): {
+			loads: number[];
+			getTile: (block: number) => Promise<number | undefined>;
+			blocksInMemory: () => Promise<number[]>;
+			failNext: () => void;
+		} {
+			const parts: Buffer[] = [Buffer.alloc(66)];
+			let size = 66;
+			const append = (data: Buffer): number => {
+				parts.push(data);
+				size += data.length;
+				return size - data.length;
+			};
+
+			const blockIndex = Buffer.alloc(33 * 4);
+			const indexOffsets: number[] = [];
+			for (let i = 0; i < 4; i++) {
+				const tileOffset = append(Buffer.from([i]));
+				const tileIndex = Buffer.alloc(12 * 256);
+				for (let j = 0; j < 256; j++) tileIndex.writeUInt32BE(1, 12 * j + 8);
+				const compressed = brotliCompressSync(tileIndex);
+				indexOffsets.push(append(compressed));
+
+				blockIndex.writeUInt8(10, 33 * i);
+				blockIndex.writeUInt32BE(i, 33 * i + 1);
+				blockIndex.writeUInt8(255, 33 * i + 11); // col_max
+				blockIndex.writeBigUInt64BE(BigInt(tileOffset), 33 * i + 13);
+				blockIndex.writeBigUInt64BE(1n, 33 * i + 21);
+				blockIndex.writeUInt32BE(compressed.length, 33 * i + 29);
+			}
+			const compressed = brotliCompressSync(blockIndex);
+			const blockIndexOffset = append(compressed);
+
+			const file = Buffer.concat(parts);
+			file.write('versatiles_v02', 0, 'utf8');
+			file.writeBigUInt64BE(BigInt(blockIndexOffset), 50);
+			file.writeBigUInt64BE(BigInt(compressed.length), 58);
+
+			const loads: number[] = [];
+			let fail = false;
+			const container = new TestContainer(
+				async (position, length) => {
+					const block = indexOffsets.indexOf(position);
+					if (block >= 0) {
+						loads.push(block);
+						if (fail) {
+							fail = false;
+							throw new Error('connection lost');
+						}
+					}
+					return file.subarray(position, position + length);
+				},
+				{ maxIndexMemory },
+			);
+
+			return {
+				loads,
+				getTile: async (block) => (await container.getTile(10, 256 * block + 7, 0))?.[0],
+				blocksInMemory: async () =>
+					[...(await container.getBlockIndex()).values()]
+						.filter((block) => block.tileIndex)
+						.map((block) => block.column),
+				failNext: () => (fail = true),
+			};
+		}
+
+		it('drops the least recently used index and reads it again when needed', async () => {
+			const { getTile, loads, blocksInMemory } = containerWithIndexes(2 * INDEX_SIZE);
+			expect(await getTile(0)).toBe(0);
+			expect(await getTile(1)).toBe(1);
+			expect(await getTile(0)).toBe(0); // now block 1 is the least recently used one
+			expect(await getTile(2)).toBe(2);
+			expect(await blocksInMemory()).toEqual([0, 2]);
+
+			expect(await getTile(0)).toBe(0);
+			expect(loads).toEqual([0, 1, 2]);
+			expect(await getTile(1)).toBe(1);
+			expect(loads).toEqual([0, 1, 2, 1]);
+			expect(await blocksInMemory()).toEqual([0, 1]);
+		});
+
+		it('stays within the limit over many rounds', async () => {
+			const { getTile, blocksInMemory } = containerWithIndexes(3 * INDEX_SIZE - 1);
+			for (let i = 0; i < 40; i++) {
+				expect(await getTile(i % 4)).toBe(i % 4);
+				expect((await blocksInMemory()).length).toBe(Math.min(i + 1, 2));
+			}
+		});
+
+		it('returns the right tiles when more blocks are requested at once than fit', async () => {
+			const { getTile, loads, blocksInMemory } = containerWithIndexes(INDEX_SIZE);
+			const blocks = [0, 1, 2, 3, 0, 1, 2, 3];
+			expect(await Promise.all(blocks.map(getTile))).toEqual(blocks);
+			expect(loads).toEqual([0, 1, 2, 3]);
+			expect(await blocksInMemory()).toHaveLength(1);
+		});
+
+		it('keeps no index with a limit of 0, but still shares running reads', async () => {
+			const { getTile, loads, blocksInMemory } = containerWithIndexes(0);
+			expect(await Promise.all([getTile(3), getTile(3)])).toEqual([3, 3]);
+			expect(loads).toEqual([3]);
+			expect(await blocksInMemory()).toEqual([]);
+			expect(await getTile(3)).toBe(3);
+			expect(loads).toEqual([3, 3]);
+		});
+
+		it.each([[undefined], [Infinity]])('keeps all indexes with a limit of %s', async (limit) => {
+			const { getTile, loads } = containerWithIndexes(limit);
+			for (const block of [0, 1, 2, 3, 0, 1, 2, 3]) await getTile(block);
+			expect(loads).toEqual([0, 1, 2, 3]);
+		});
+
+		it('does not count an index that could not be read', async () => {
+			const { getTile, blocksInMemory, failNext } = containerWithIndexes(2 * INDEX_SIZE);
+			failNext();
+			await expect(getTile(0)).rejects.toThrow('connection lost');
+			await getTile(1);
+			await getTile(2);
+			expect(await blocksInMemory()).toEqual([1, 2]);
+		});
+
+		it('drops indexes beyond 64 MB by default', async () => {
+			// 65 full blocks of 1 MB each; the reader returns the same index for all of them
+			const payload = brotliCompressSync(Buffer.alloc(12 * 65536));
+			const container = new TestContainer(async () => payload);
+			const blocks = Array.from({ length: 65 }, (_, column): Block => ({
+				level: 14,
+				column,
+				row: 0,
+				colMin: 0,
+				rowMin: 0,
+				colMax: 255,
+				rowMax: 255,
+				blockOffset: 0,
+				tileIndexOffset: 1,
+				tileIndexLength: payload.length,
+				tileCount: 65536,
+			}));
+			for (const block of blocks) await container.getTileIndex(block);
+			expect(blocks.filter((block) => !block.tileIndex)).toEqual([blocks[0]]);
+		});
+
+		it.each([[-1], [NaN]])('rejects a limit of %s', (maxIndexMemory) => {
+			expect(() => new Container(async () => Buffer.alloc(0), { maxIndexMemory })).toThrow(
+				RangeError,
+			);
+		});
+	});
+
 	describe('concurrent calls', () => {
 		/** The test file behind a reader that counts how often each range is read. */
 		function countingContainer(): {

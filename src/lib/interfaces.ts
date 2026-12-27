@@ -84,7 +84,7 @@ export interface Header {
  * @property {number} tileIndexOffset - Byte position where the tile index starts within the container.
  * @property {number} tileIndexLength - Length of the tile index in bytes.
  * @property {number} tileCount - The number of tiles contained in this block.
- * @property {TileIndex=} tileIndex - Optional tile index if it has been fetched.
+ * @property {TileIndex=} tileIndex - The tile index, while it is kept in memory.
  */
 export interface Block {
 	level: number;
@@ -129,8 +129,13 @@ export interface TileIndex {
  * @property {number} timeout - Idle timeout in milliseconds for HTTP(S) sources, applied both while
  *   waiting for the response headers and between body chunks. Has no effect on local files or on a
  *   custom reader, which manages its own timeouts. Defaults to 10000.
+ * @property {number} maxIndexMemory - How many bytes of tile indexes the container keeps in memory. A tile
+ *   index takes 16 bytes per tile, so about 1 MB for a full block of 256×256 tiles. Beyond the limit, the
+ *   least recently used ones are dropped and read again when needed. `0` keeps none, `Infinity` keeps all.
+ *   Defaults to 64 MB (67108864).
  */
 export interface OpenOptions {
 	tms?: boolean;
 	timeout?: number;
+	maxIndexMemory?: number;
 }

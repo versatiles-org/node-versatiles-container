@@ -41,6 +41,7 @@ export class Container extends ContainerBase<Uint8Array> {
 	 * @param source - The URL of a container, or a custom `Reader` function.
 	 * @param options - Optional settings, see {@link OpenOptions}. `timeout` only applies to a URL.
 	 * @throws If `source` is neither a string nor a function.
+	 * @throws {RangeError} If `maxIndexMemory` is negative or not a number.
 	 */
 	public constructor(source: Reader | string, options?: OpenOptions) {
 		super(
@@ -59,7 +60,7 @@ function getReader(source: Reader | string, options?: OpenOptions): Reader {
 /**
  * Creates a handler for MapLibre's `addProtocol()`, which shows containers without a tile server.
  *
- * @param options - `timeout` as in {@link OpenOptions}.
+ * @param options - `timeout` and `maxIndexMemory` as in {@link OpenOptions}. They apply to each container.
  *
  * @example
  * ```ts
@@ -73,6 +74,9 @@ function getReader(source: Reader | string, options?: OpenOptions): Reader {
  * });
  * ```
  */
-export function createProtocol(options?: Pick<OpenOptions, 'timeout'>): ProtocolHandler {
-	return createProtocolHandler((url) => new Container(url, { timeout: options?.timeout }));
+export function createProtocol(
+	options?: Pick<OpenOptions, 'maxIndexMemory' | 'timeout'>,
+): ProtocolHandler {
+	const { maxIndexMemory, timeout } = options ?? {};
+	return createProtocolHandler((url) => new Container(url, { maxIndexMemory, timeout }));
 }

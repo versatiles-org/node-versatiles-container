@@ -63,6 +63,9 @@ const MIMETYPES: Record<Format, string> = {
 	webp: 'image/webp',
 };
 
+/** The default of the option `maxIndexMemory`: 64 MB, enough for 64 full blocks. */
+const MAX_INDEX_MEMORY = 64 * 1024 * 1024;
+
 /**
  * What a container needs from the platform it runs on. `T` is the type its data comes in:
  * `Buffer` in Node, `Uint8Array` in the browser.
@@ -93,11 +96,25 @@ export abstract class ContainerBase<T extends Uint8Array> {
 
 	readonly #blockIndex = new Map<'blockIndex', Promise<Map<string, Block>>>();
 
+	// Only the tile indexes that are being loaded. The loaded ones are kept in their blocks.
 	readonly #tileIndexes = new Map<Block, Promise<TileIndex>>();
+
+	// The blocks that hold their tile index, the least recently used one first
+	readonly #indexedBlocks = new Set<Block>();
+
+	// The size of these tile indexes in bytes
+	#indexMemory = 0;
+
+	readonly #maxIndexMemory: number;
 
 	protected constructor(source: Source<T>, options?: OpenOptions) {
 		if (options) Object.assign(this.#options, options);
 		this.#source = source;
+
+		this.#maxIndexMemory = options?.maxIndexMemory ?? MAX_INDEX_MEMORY;
+		if (!(this.#maxIndexMemory >= 0)) {
+			throw new RangeError(`maxIndexMemory must be 0 or more, got ${this.#maxIndexMemory}`);
+		}
 	}
 
 	/** Whether y=0 is the southernmost row, as set with the option `tms`. */
@@ -364,22 +381,43 @@ export abstract class ContainerBase<T extends Uint8Array> {
 
 	/**
 	 * Asynchronously retrieves the tile index for a specified block. This is an internal method used to
-	 * maintain a lookup for every tile within a block.
+	 * maintain a lookup for every tile within a block. The block keeps the index until the option
+	 * `maxIndexMemory` requires dropping it.
 	 *
 	 * @param block - The block for which to retrieve the tile index.
 	 * @returns A promise that resolves with the tile index.
 	 * @protected
 	 */
 	protected async getTileIndex(block: Block): Promise<TileIndex> {
-		if (block.tileIndex) return block.tileIndex;
+		if (block.tileIndex) {
+			// move the block to the end, as the most recently used one
+			if (this.#indexedBlocks.delete(block)) this.#indexedBlocks.add(block);
+			return block.tileIndex;
+		}
 
-		block.tileIndex = await shareUntilFailed(this.#tileIndexes, block, () =>
-			this.#readTileIndex(block),
-		);
-		// the block holds the result now
-		this.#tileIndexes.delete(block);
+		return shareUntilFailed(this.#tileIndexes, block, async () => {
+			const tileIndex = await this.#readTileIndex(block);
+			this.#keepTileIndex(block, tileIndex);
+			this.#tileIndexes.delete(block);
+			return tileIndex;
+		});
+	}
 
-		return block.tileIndex;
+	/** Stores a tile index in its block, and drops the least recently used ones beyond the limit. */
+	#keepTileIndex(block: Block, tileIndex: TileIndex): void {
+		const size = sizeOf(tileIndex);
+		if (size > this.#maxIndexMemory) return;
+
+		block.tileIndex = tileIndex;
+		this.#indexedBlocks.add(block);
+		this.#indexMemory += size;
+
+		for (const oldest of this.#indexedBlocks) {
+			if (this.#indexMemory <= this.#maxIndexMemory) break;
+			if (oldest.tileIndex) this.#indexMemory -= sizeOf(oldest.tileIndex);
+			delete oldest.tileIndex;
+			this.#indexedBlocks.delete(oldest);
+		}
 	}
 
 	async #readTileIndex(block: Block): Promise<TileIndex> {
@@ -457,6 +495,11 @@ function shareUntilFailed<K, V>(
 	promises.set(key, promise);
 	promise.catch(() => promises.delete(key));
 	return promise;
+}
+
+/** The memory that a tile index takes, in bytes. */
+function sizeOf({ offsets, lengths }: TileIndex): number {
+	return offsets.byteLength + lengths.byteLength;
 }
 
 /** A `DataView` of exactly the bytes of `data`, which may be a part of a larger buffer. */

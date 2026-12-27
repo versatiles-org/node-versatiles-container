@@ -49,6 +49,7 @@ export class Container extends ContainerBase<Buffer> {
 	 * only applies when `source` is an HTTP(S) URL.
 	 * @throws Will throw an error if the provided source is neither a string nor a Reader function.
 	 * @throws Will throw an error if `source` is a path to a file that cannot be opened.
+	 * @throws {RangeError} If `maxIndexMemory` is negative or not a number.
 	 */
 	public constructor(source: Reader | string, options?: OpenOptions) {
 		super(
