@@ -17,17 +17,17 @@ export type Format =
  * This is useful for implementing new container readers, e.g. reading over other network protocols.
  *
  * A reader may optionally expose a `close` method to release any underlying
- * resources (e.g. a file descriptor). {@link Container.close} calls it if present.
+ * resources (e.g. a file descriptor). `Container.close` calls it if present.
  *
  * @param {number} position - The byte offset at which to start reading.
  * @param {number} length - The number of bytes to read.
- * @returns {Promise<Buffer>} A promise that resolves with the data read as a Buffer.
+ * @returns {Promise<T>} A promise that resolves with the data read.
  * @throws {RangeError} If `position` is less than 0 or if `length` is less than 0.
  * @throws {RangeError} If the sum of `position` and `length` exceeds the size of the content (filesize).
  * @throws {Error} If there is any filesystem or network error such as the content not being accessible or readable.
  */
-export interface Reader {
-	(position: number, length: number): Promise<Buffer>;
+export interface ReaderOf<T extends Uint8Array> {
+	(position: number, length: number): Promise<T>;
 
 	/**
 	 * Releases any underlying resources held by the reader (e.g. an open file
@@ -105,7 +105,7 @@ export interface Block {
  *
  * Byte offsets are stored as `Float64Array`, which represents integers exactly
  * up to `Number.MAX_SAFE_INTEGER` (2^53 − 1, ~9 PB). This is not a limitation of
- * this type specifically: the {@link Reader} contract addresses data by `number`
+ * this type specifically: the {@link ReaderOf} contract addresses data by `number`
  * position, and both `fs.read` and HTTP byte-range requests are likewise
  * `Number`-based, so 2^53 is the effective addressing limit of the whole reader
  * pipeline. Storing offsets as `BigInt` here would therefore not extend the
@@ -127,7 +127,7 @@ export interface TileIndex {
  * @property {boolean} tms - If set to true, uses the [TMS (Tile Map Service) tile ordering](https://wiki.openstreetmap.org/wiki/TMS) where y=0 is the southernmost point. Defaults to `false`.
  * @property {number} timeout - Idle timeout in milliseconds for HTTP(S) sources, applied both while
  *   waiting for the response headers and between body chunks. Has no effect on local files or on a
- *   custom {@link Reader}, which manages its own timeouts. Defaults to 10000.
+ *   custom reader, which manages its own timeouts. Defaults to 10000.
  */
 export interface OpenOptions {
 	tms?: boolean;

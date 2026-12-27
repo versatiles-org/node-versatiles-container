@@ -1,6 +1,6 @@
 import http from 'http';
 import getHTTPReader from './reader_http.js';
-import type { Reader } from './interfaces.js';
+import type { Reader } from './reader.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 describe('getHTTPReader', () => {
