@@ -207,9 +207,13 @@ export abstract class ContainerBase<T extends Uint8Array> {
 	 * @param z - The zoom level of the tile.
 	 * @param x - The x coordinate of the tile within its zoom level.
 	 * @param y - The y coordinate of the tile within its zoom level.
+	 * @param signal - Optional. When it aborts, the promise rejects, and the download of this tile stops if the
+	 *   reader supports that. Indexes are still loaded to the end, because other tiles need them too.
 	 * @returns A promise that resolves with the tile data, or null if the tile cannot be found.
 	 */
-	public async getTile(z: number, x: number, y: number): Promise<T | null> {
+	public async getTile(z: number, x: number, y: number, signal?: AbortSignal): Promise<T | null> {
+		signal?.throwIfAborted();
+
 		// validate coordinates: must be non-negative integers within the zoom level
 		if (!Number.isInteger(z) || !Number.isInteger(x) || !Number.isInteger(y)) {
 			throw new RangeError(`Tile coordinates must be integers, got z=${z}, x=${x}, y=${y}`);
@@ -232,6 +236,7 @@ export abstract class ContainerBase<T extends Uint8Array> {
 
 		// ensure block index is loaded
 		const blockIndex = await this.getBlockIndex();
+		signal?.throwIfAborted();
 
 		// block xy (avoid bitwise ops: they coerce to int32 and break above zoom 30)
 		const bx = Math.floor(x / 256);
@@ -255,12 +260,13 @@ export abstract class ContainerBase<T extends Uint8Array> {
 
 		// get tile index
 		const tileIndex = await this.getTileIndex(block);
+		signal?.throwIfAborted();
 		const offset = tileIndex.offsets[j] ?? 0;
 		const length = tileIndex.lengths[j] ?? 0;
 
 		if (length === 0) return null;
 
-		return this.read(offset, length);
+		return this.read(offset, length, signal);
 	}
 
 	/**
@@ -272,10 +278,17 @@ export abstract class ContainerBase<T extends Uint8Array> {
 	 * @param z - The zoom level of the tile.
 	 * @param x - The x coordinate of the tile within its zoom level.
 	 * @param y - The y coordinate of the tile within its zoom level.
+	 * @param signal - Optional. When it aborts, the promise rejects, and the download of this tile stops if the
+	 *   reader supports that. Indexes are still loaded to the end, because other tiles need them too.
 	 * @returns A promise that resolves with the uncompressed tile data, or null if the tile cannot be found.
 	 */
-	public async getTileUncompressed(z: number, x: number, y: number): Promise<T | null> {
-		const tile = await this.getTile(z, x, y);
+	public async getTileUncompressed(
+		z: number,
+		x: number,
+		y: number,
+		signal?: AbortSignal,
+	): Promise<T | null> {
+		const tile = await this.getTile(z, x, y, signal);
 		if (!tile) return null;
 		const header = await this.getHeader();
 		return this.#source.decompress(tile, header.tileCompression);
@@ -409,12 +422,16 @@ export abstract class ContainerBase<T extends Uint8Array> {
 	 *
 	 * @param offset - The offset from the start of the source data to begin reading.
 	 * @param length - The number of bytes to read from the source.
+	 * @param signal - Passed on to the reader, see {@link getTile}.
 	 * @returns A promise that resolves with the read data.
 	 * @protected
 	 */
-	protected async read(offset: number, length: number): Promise<T> {
+	protected async read(offset: number, length: number, signal?: AbortSignal): Promise<T> {
 		if (length === 0) return this.#source.empty();
-		return this.#source.reader(offset, length);
+		// only pass a signal that exists, so that readers without one are called as before
+		return signal
+			? this.#source.reader(offset, length, signal)
+			: this.#source.reader(offset, length);
 	}
 }
 

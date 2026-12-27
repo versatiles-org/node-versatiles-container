@@ -21,13 +21,14 @@ export type Format =
  *
  * @param {number} position - The byte offset at which to start reading.
  * @param {number} length - The number of bytes to read.
+ * @param {AbortSignal=} signal - Tells the reader that the data is no longer needed. A reader may ignore it.
  * @returns {Promise<T>} A promise that resolves with the data read.
  * @throws {RangeError} If `position` is less than 0 or if `length` is less than 0.
  * @throws {RangeError} If the sum of `position` and `length` exceeds the size of the content (filesize).
  * @throws {Error} If there is any filesystem or network error such as the content not being accessible or readable.
  */
 export interface ReaderOf<T extends Uint8Array> {
-	(position: number, length: number): Promise<T>;
+	(position: number, length: number, signal?: AbortSignal): Promise<T>;
 
 	/**
 	 * Releases any underlying resources held by the reader (e.g. an open file
@@ -105,7 +106,7 @@ export interface Block {
  *
  * Byte offsets are stored as `Float64Array`, which represents integers exactly
  * up to `Number.MAX_SAFE_INTEGER` (2^53 − 1, ~9 PB). This is not a limitation of
- * this type specifically: the {@link ReaderOf} contract addresses data by `number`
+ * this type specifically: the reader contract addresses data by `number`
  * position, and both `fs.read` and HTTP byte-range requests are likewise
  * `Number`-based, so 2^53 is the effective addressing limit of the whole reader
  * pipeline. Storing offsets as `BigInt` here would therefore not extend the
