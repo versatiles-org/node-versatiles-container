@@ -704,7 +704,7 @@ describe('VersaTiles', () => {
 				});
 				res.write('x'); // one byte, then never end
 			});
-			await new Promise((r) => server.listen(r));
+			await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
 			const address = server.address();
 			if (address == null) throw Error();
 			port = typeof address === 'string' ? parseInt(address.replace(/.*:/, ''), 10) : address.port;
@@ -717,7 +717,7 @@ describe('VersaTiles', () => {
 		// The 2s test timeout is the actual assertion here: if the option did not reach
 		// the reader, the request would stall for the 10s default and blow past it.
 		it('should pass the timeout option to the HTTP reader', { timeout: 2000 }, async () => {
-			const container = new Container(`http://localhost:${port}`, { timeout: 200 });
+			const container = new Container(`http://127.0.0.1:${port}`, { timeout: 200 });
 			await expect(container.getHeader()).rejects.toThrow('Request timed out');
 		});
 

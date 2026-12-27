@@ -31,7 +31,7 @@ describe('getHTTPReader', () => {
 		});
 
 		// Start your server
-		await new Promise((r) => server.listen(r));
+		await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
 
 		// Extract the port assigned by the OS
 		const address = server.address();
@@ -39,7 +39,7 @@ describe('getHTTPReader', () => {
 		port = typeof address === 'string' ? parseInt(address.replace(/.*:/, ''), 10) : address.port;
 
 		// start a reader
-		read = getHTTPReader(`http://localhost:${port}`);
+		read = getHTTPReader(`http://127.0.0.1:${port}`);
 	});
 
 	afterAll(async () => {
@@ -102,7 +102,7 @@ describe('getHTTPReader body timeout', () => {
 			res.write(data.substring(start, start + 1));
 		});
 
-		await new Promise((r) => server.listen(r));
+		await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
 		const address = server.address();
 		if (address == null) throw Error();
 		port = typeof address === 'string' ? parseInt(address.replace(/.*:/, ''), 10) : address.port;
@@ -114,7 +114,7 @@ describe('getHTTPReader body timeout', () => {
 
 	it('rejects when the body stalls beyond the idle timeout', async () => {
 		// short timeout so the test stays fast
-		const read = getHTTPReader(`http://localhost:${port}`, 200);
+		const read = getHTTPReader(`http://127.0.0.1:${port}`, 200);
 		await expect(read(0, 5)).rejects.toThrow('Request timed out');
 	});
 });
@@ -131,12 +131,12 @@ describe('getHTTPReader error handling', () => {
 			res.end('abcdefghijklmnopqrstuvwxyz');
 		});
 
-		await new Promise((r) => server.listen(r));
+		await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
 		const address = server.address();
 		if (address == null) throw Error();
 		const port =
 			typeof address === 'string' ? parseInt(address.replace(/.*:/, ''), 10) : address.port;
-		read = getHTTPReader(`http://localhost:${port}`);
+		read = getHTTPReader(`http://127.0.0.1:${port}`);
 	});
 
 	afterAll(async () => {
@@ -170,12 +170,12 @@ describe('getHTTPReader non-2xx status', () => {
 			res.end('not found');
 		});
 
-		await new Promise((r) => server.listen(r));
+		await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
 		const address = server.address();
 		if (address == null) throw Error();
 		const port =
 			typeof address === 'string' ? parseInt(address.replace(/.*:/, ''), 10) : address.port;
-		read = getHTTPReader(`http://localhost:${port}`);
+		read = getHTTPReader(`http://127.0.0.1:${port}`);
 	});
 
 	afterAll(async () => {
@@ -205,7 +205,7 @@ describe('getHTTPReader close', () => {
 			res.end(chunk);
 		});
 
-		await new Promise((r) => server.listen(r));
+		await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
 		const address = server.address();
 		if (address == null) throw Error();
 		port = typeof address === 'string' ? parseInt(address.replace(/.*:/, ''), 10) : address.port;
@@ -223,12 +223,12 @@ describe('getHTTPReader close', () => {
 	}
 
 	it('exposes a close method', () => {
-		const read = getHTTPReader(`http://localhost:${port}`);
+		const read = getHTTPReader(`http://127.0.0.1:${port}`);
 		expect(typeof read.close).toBe('function');
 	});
 
 	it('releases pooled keep-alive connections', async () => {
-		const read = getHTTPReader(`http://localhost:${port}`);
+		const read = getHTTPReader(`http://127.0.0.1:${port}`);
 		expect(await read(0, 5)).toHaveLength(5);
 
 		// the agent keeps the socket around for the next range request
@@ -244,7 +244,7 @@ describe('getHTTPReader close', () => {
 	});
 
 	it('can be closed twice', async () => {
-		const read = getHTTPReader(`http://localhost:${port}`);
+		const read = getHTTPReader(`http://127.0.0.1:${port}`);
 		await read(0, 5);
 		await read.close?.();
 		await expect(read.close?.()).resolves.toBeUndefined();
@@ -270,7 +270,7 @@ describe('getHTTPReader malformed range responses', () => {
 		handler: http.RequestListener,
 	): Promise<{ port: number; stop: () => Promise<void> }> {
 		const server = http.createServer(handler);
-		await new Promise((r) => server.listen(r));
+		await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
 		const address = server.address();
 		if (address == null) throw Error();
 		const port =
@@ -288,7 +288,7 @@ describe('getHTTPReader malformed range responses', () => {
 			res.writeHead(206, { 'Content-Range': 'bytes nonsense', 'Content-Length': 5 });
 			res.end('abcde');
 		});
-		const read = getHTTPReader(`http://localhost:${port}`);
+		const read = getHTTPReader(`http://127.0.0.1:${port}`);
 		await expect(read(0, 5)).rejects.toThrow('"content-range" in response header is malformed');
 		await read.close?.();
 		await stop();
@@ -299,7 +299,7 @@ describe('getHTTPReader malformed range responses', () => {
 			res.writeHead(206, { 'Content-Range': 'bytes 5-9/100', 'Content-Length': 5 });
 			res.end('fghij');
 		});
-		const read = getHTTPReader(`http://localhost:${port}`);
+		const read = getHTTPReader(`http://127.0.0.1:${port}`);
 		await expect(read(0, 5)).rejects.toThrow(
 			'requested position (0) and returned offset (5) must be equal',
 		);
@@ -312,7 +312,7 @@ describe('getHTTPReader malformed range responses', () => {
 			res.writeHead(206, { 'Content-Range': 'bytes 0-3/100', 'Content-Length': 4 });
 			res.end('abcd');
 		});
-		const read = getHTTPReader(`http://localhost:${port}`);
+		const read = getHTTPReader(`http://127.0.0.1:${port}`);
 		await expect(read(0, 5)).rejects.toThrow('Returned length (4) is not requested length (5).');
 		await read.close?.();
 		await stop();
@@ -323,7 +323,7 @@ describe('getHTTPReader malformed range responses', () => {
 		const { port, stop } = await startServer(() => {
 			// intentionally empty
 		});
-		const read = getHTTPReader(`http://localhost:${port}`, 200);
+		const read = getHTTPReader(`http://127.0.0.1:${port}`, 200);
 		await expect(read(0, 5)).rejects.toThrow('Request timed out');
 		await read.close?.();
 		await stop();
@@ -410,10 +410,10 @@ describe('getHTTPReader redirects', () => {
 			res.end(chunk);
 		});
 
-		await new Promise((r) => server.listen(r));
+		await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
 		const address = server.address();
 		if (address == null || typeof address === 'string') throw Error();
-		base = `http://localhost:${address.port}`;
+		base = `http://127.0.0.1:${address.port}`;
 	});
 
 	afterAll(async () => {

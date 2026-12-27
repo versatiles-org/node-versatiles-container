@@ -63,9 +63,9 @@ describe('getFetchReader', () => {
 					return res.end();
 			}
 		});
-		// On all addresses, like the servers of the other tests: the system could otherwise give
-		// one of them the same port, and its requests would arrive here.
-		await new Promise<void>((resolve) => server.listen(0, resolve));
+		// Exactly this address: on all addresses, macOS could give the server a port that another
+		// program uses on 127.0.0.1, and that program would then get the requests.
+		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 		origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 	});
 
