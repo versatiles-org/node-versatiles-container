@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Fewer pixels to draw, because CI has no real GPU
+const small = { viewport: { width: 300, height: 300 }, deviceScaleFactor: 1 };
+
 export default defineConfig({
 	testDir: './e2e',
 	fullyParallel: true,
@@ -11,9 +14,17 @@ export default defineConfig({
 		trace: 'on-first-retry',
 	},
 	projects: [
-		{ name: 'chromium', use: devices['Desktop Chrome'] },
-		{ name: 'firefox', use: devices['Desktop Firefox'] },
-		{ name: 'webkit', use: devices['Desktop Safari'] },
+		{ name: 'chromium', use: { ...devices['Desktop Chrome'], ...small } },
+		{
+			name: 'firefox',
+			use: {
+				...devices['Desktop Firefox'],
+				...small,
+				// Firefox on Linux has no WebGL2 when it is headless, so it needs a (virtual) display
+				headless: process.platform !== 'linux',
+			},
+		},
+		{ name: 'webkit', use: { ...devices['Desktop Safari'], ...small } },
 	],
 	webServer: {
 		// A production build that uses the compiled package, as users of the library make it

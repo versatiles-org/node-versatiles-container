@@ -1,6 +1,5 @@
-// Shows a container in MapLibre. The query says which: `?file=…&type=vector|raster`.
+// Shows a vector and a raster container in one MapLibre map
 import { addProtocol, Map, setWorkerUrl } from 'maplibre-gl';
-import type { LayerSpecification } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { createProtocol } from '../../dist/browser.js';
@@ -8,33 +7,43 @@ import { createProtocol } from '../../dist/browser.js';
 declare global {
 	interface Window {
 		map: Map;
+		/** Whether the map has loaded and drawn everything. */
+		idle: boolean;
 		errors: string[];
 	}
 }
 
-const query = new URLSearchParams(location.search);
-const file = new URL(query.get('file') ?? '', location.href).href;
-const type = query.get('type') === 'raster' ? 'raster' : 'vector';
-
-const layer: LayerSpecification =
-	type === 'raster'
-		? { id: 'test', type, source: 'test' }
-		: { id: 'test', type: 'line', source: 'test', 'source-layer': query.get('layer') ?? '' };
+const urlOf = (file: string): string => `versatiles://${new URL(file, location.href).href}`;
 
 setWorkerUrl(workerUrl);
 addProtocol('versatiles', createProtocol());
 
+window.idle = false;
 window.errors = [];
 window.map = new Map({
 	container: 'map',
-	center: [Number(query.get('lon')), Number(query.get('lat'))],
-	zoom: Number(query.get('zoom')),
+	center: [-97.789, 62.644],
+	zoom: 14,
 	// lets the tests read the pixels
 	canvasContextAttributes: { preserveDrawingBuffer: true },
 	style: {
 		version: 8,
-		sources: { test: { type, url: `versatiles://${file}` } },
-		layers: [layer],
+		sources: {
+			raster: { type: 'raster', url: urlOf('dummy-raster.versatiles') },
+			vector: { type: 'vector', url: urlOf('island.versatiles') },
+		},
+		layers: [
+			// without fading in, fewer frames are drawn
+			{ id: 'raster', type: 'raster', source: 'raster', paint: { 'raster-fade-duration': 0 } },
+			{
+				id: 'vector',
+				type: 'line',
+				source: 'vector',
+				'source-layer': 'water_polygons',
+				paint: { 'line-color': '#000', 'line-width': 4 },
+			},
+		],
 	},
 });
 window.map.on('error', ({ error }) => window.errors.push(error.message));
+void window.map.once('idle', () => (window.idle = true));

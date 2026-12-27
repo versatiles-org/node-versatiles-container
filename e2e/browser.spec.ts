@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-const VECTOR = '/?file=island.versatiles&layer=water_polygons&lon=-97.789&lat=62.644&zoom=14';
-const RASTER = '/?file=dummy-raster.versatiles&type=raster&lon=0&lat=0&zoom=1';
-
 /** Makes the browser act like one that can't decompress Brotli. */
 async function removeBrotli(page: Page): Promise<void> {
 	await page.addInitScript(() => {
@@ -27,67 +24,73 @@ function hasBrotli(page: Page): Promise<boolean> {
 	});
 }
 
-/** Opens a map and waits until it has drawn everything. */
-async function openMap(page: Page, url: string): Promise<{ ranges: string[]; wasm: string[] }> {
+/** The share of the map's pixels that have a color, which color management may shift slightly. */
+function shareOfColor(page: Page, color: [number, number, number]): Promise<number> {
+	return page.evaluate((color) => {
+		const { width, height } = window.map.getCanvas();
+		const gl = window.map.getCanvas().getContext('webgl2');
+		const data = new Uint8Array(width * height * 4);
+		gl?.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+
+		let count = 0;
+		for (let i = 0; i < data.length; i += 4) {
+			const matches = [...color, 255].every((v, j) => Math.abs((data[i + j] ?? 0) - v) <= 3);
+			if (matches) count++;
+		}
+		return count / (width * height);
+	}, color);
+}
+
+// Drawing is slow without a real GPU, as in CI. So there is only one test, which opens one map
+// with both containers and checks everything on it. The checks are soft: all of them run, even if
+// one fails.
+test('shows containers in MapLibre', async ({ page, browserName }) => {
 	const ranges: string[] = [];
 	const wasm: string[] = [];
 	page.on('request', (request) => {
-		if (request.url().endsWith('.versatiles')) ranges.push(request.headers().range ?? 'none');
-		if (request.url().endsWith('.wasm')) wasm.push(request.url());
+		const file = new URL(request.url()).pathname;
+		if (file.endsWith('.versatiles')) ranges.push(`${file} ${request.headers().range ?? 'none'}`);
+		if (file.endsWith('.wasm')) wasm.push(file);
 	});
-	await page.goto(url);
-	await page.waitForFunction(() => window.errors?.length > 0 || window.map?.loaded());
-	expect(await page.evaluate(() => window.errors)).toEqual([]);
-	return { ranges, wasm };
-}
 
-const countFeatures = (page: Page): Promise<number> =>
-	page.evaluate(() => window.map.queryRenderedFeatures().length);
+	// Chromium always tests the WASM decoder, even once it can decompress Brotli itself, and
+	// Firefox always tests the native one. WebKit has a native one on macOS, but not on Linux.
+	if (browserName === 'chromium') await removeBrotli(page);
 
-test('shows a vector container', async ({ page }) => {
-	const { ranges, wasm } = await openMap(page, VECTOR);
-	expect(await countFeatures(page)).toBeGreaterThan(0);
-
-	// the header, the metadata and the indexes are read once, and so is each tile
-	expect(ranges.length).toBeGreaterThan(4);
-	expect(new Set(ranges).size).toBe(ranges.length);
-
-	// the decoder is only loaded where it is needed
-	expect(wasm).toHaveLength((await hasBrotli(page)) ? 0 : 1);
-});
-
-test('shows a vector container without native Brotli', async ({ page }) => {
-	await removeBrotli(page);
-	const { wasm } = await openMap(page, VECTOR);
-	expect(await countFeatures(page)).toBeGreaterThan(0);
-	expect(wasm).toHaveLength(1);
-});
-
-test('shows a raster container', async ({ page }) => {
-	await openMap(page, RASTER);
-	const pixel = await page.evaluate(() => {
-		const canvas = window.map.getCanvas();
-		const gl = canvas.getContext('webgl2');
-		const data = new Uint8Array(4);
-		gl?.readPixels(canvas.width / 2, canvas.height / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
-		return [...data];
+	await test.step('draws the map without errors', async () => {
+		await page.goto('/');
+		await page.waitForFunction(() => window.errors?.length > 0 || window.idle);
+		expect(await page.evaluate(() => window.errors)).toEqual([]);
 	});
-	// #c02040, which color management may shift slightly
-	[0xc0, 0x20, 0x40, 0xff].forEach((value, i) => {
-		expect(Math.abs((pixel[i] ?? 0) - value)).toBeLessThanOrEqual(3);
-	});
-});
 
-test('attributes the data and keeps to the zoom levels of the container', async ({ page }) => {
-	await openMap(page, RASTER);
-	const source = await page.evaluate(() => {
-		const { attribution, minzoom, maxzoom, tileSize } = window.map.getSource('test') as unknown as {
-			attribution: string;
-			minzoom: number;
-			maxzoom: number;
-			tileSize: number;
-		};
-		return { attribution, minzoom, maxzoom, tileSize };
+	await test.step('shows the raster and the vector tiles', async () => {
+		expect.soft(await shareOfColor(page, [0xc0, 0x20, 0x40])).toBeGreaterThan(0.5);
+		expect.soft(await shareOfColor(page, [0, 0, 0])).toBeGreaterThan(0.001);
 	});
-	expect(source).toEqual({ attribution: 'test data', minzoom: 0, maxzoom: 1, tileSize: 256 });
+
+	await test.step('attributes the data and keeps to the zoom levels of the container', async () => {
+		const source = await page.evaluate(() => {
+			const { attribution, minzoom, maxzoom, tileSize } = window.map.getSource(
+				'raster',
+			) as unknown as Record<string, unknown>;
+			return { attribution, minzoom, maxzoom, tileSize };
+		});
+		expect
+			.soft(source)
+			.toEqual({ attribution: 'test data', minzoom: 0, maxzoom: 1, tileSize: 256 });
+	});
+
+	await test.step('reads the header, the metadata, the indexes and each tile only once', () => {
+		for (const file of ['/dummy-raster.versatiles', '/island.versatiles']) {
+			// at least the header, the metadata, both indexes and one tile
+			expect.soft(ranges.filter((r) => r.startsWith(file)).length, file).toBeGreaterThan(4);
+		}
+		expect.soft([...ranges].sort()).toEqual([...new Set(ranges)].sort());
+	});
+
+	await test.step('decompresses Brotli natively, or else with the WASM decoder', async () => {
+		const native = await hasBrotli(page);
+		if (browserName !== 'webkit') expect.soft(native).toBe(browserName === 'firefox');
+		expect.soft(wasm).toHaveLength(native ? 0 : 1);
+	});
 });

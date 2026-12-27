@@ -63,9 +63,9 @@ jobs:
 
   browser:
     name: Browser tests
-    # macOS, because WebGL2 works there in all three browsers, and Playwright's WebKit is
-    # closest to Safari
-    runs-on: macos-latest
+    # Ubuntu has no GPU, so the browsers draw in software. macOS runners have one, but often
+    # take minutes to become available.
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
@@ -82,10 +82,11 @@ jobs:
         run: npm ci
 
       - name: Install browsers
-        run: npx playwright install chromium firefox webkit
+        run: npx playwright install --with-deps chromium firefox webkit
 
+      # Firefox needs a display for WebGL2, see playwright.config.ts
       - name: Browser tests
-        run: npm run test:e2e
+        run: xvfb-run -a npm run test:e2e
 
       - name: Upload report
         if: ${{ !cancelled() }}
