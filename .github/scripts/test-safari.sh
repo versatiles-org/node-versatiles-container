@@ -30,7 +30,7 @@ while true; do
 		completed*) echo "::error title=Safari test failed::❌ $url"; exit 1 ;;
 		in_progress*) echo "🧪 ${SECONDS}s: the test is running" ;; # its job has a timeout
 		*)
-			((SECONDS < MAX_WAIT)) || not_tested "No macOS runner was available. The test runs later: $url"
+			((SECONDS < MAX_WAIT)) || not_tested "No macOS runner was available within ${MAX_WAIT}s. GitHub keeps looking for one for about 15 minutes: $url"
 			if [[ $state == unknown ]]; then
 				echo "❓ ${SECONDS}s: GitHub did not answer, asking again"
 			else

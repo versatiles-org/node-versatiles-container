@@ -4,6 +4,9 @@ name: Safari
 # native Brotli. ci.yml starts it and waits for the result, but only for a while, because macOS
 # runners can take long to become available. It isn't started by pushes, because `vrt release`
 # would wait for it then.
+#
+# If GitHub finds no runner within about 15 minutes, it marks the run as failed, although nothing
+# was tested. So a failed run doesn't always mean a problem in Safari, and there is no badge for it.
 
 on:
   workflow_dispatch:
