@@ -170,7 +170,7 @@ export default function getHTTPReader(url: string, timeout: number = DEFAULT_TIM
 		}
 
 		if (message.statusCode == null || Math.floor(message.statusCode / 100) !== 2) {
-			fail(new Error(`Server responded with status code: ${message.statusCode} `));
+			fail(new Error(`Server responded with status code: ${message.statusCode}`));
 		}
 
 		// remember where the redirects led, so later reads skip them
@@ -180,11 +180,11 @@ export default function getHTTPReader(url: string, timeout: number = DEFAULT_TIM
 		if (contentRange == null)
 			fail(new Error('The response header does not contain "content-range"'));
 
-		const parts = /^bytes (\d+)-(\d+)\/(\d+)/i.exec(contentRange);
+		const parts = /^bytes (\d+)-(\d+)\/(\d+|\*)/i.exec(contentRange);
 		if (parts == null) fail(new Error('"content-range" in response header is malformed'));
 
-		// The pattern matches digits only, so these are finite numbers whenever it
-		// matched; Number() of a missing group would be NaN, which fails the same checks.
+		// The total size is "*" if the server doesn't know it. Number() makes that NaN, which
+		// passes the check of the size below.
 		const returnedOffset = Number(parts[1]);
 		const returnedLast = Number(parts[2]);
 		const totalSize = Number(parts[3]);

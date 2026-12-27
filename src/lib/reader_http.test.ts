@@ -294,6 +294,17 @@ describe('getHTTPReader malformed range responses', () => {
 		await stop();
 	});
 
+	it('accepts a content-range header without the total size', async () => {
+		const { port, stop } = await startServer((_, res) => {
+			res.writeHead(206, { 'Content-Range': 'bytes 0-4/*', 'Content-Length': 5 });
+			res.end('abcde');
+		});
+		const read = getHTTPReader(`http://127.0.0.1:${port}`);
+		expect((await read(0, 5)).toString()).toBe('abcde');
+		await read.close?.();
+		await stop();
+	});
+
 	it('rejects when the server returns a different offset', async () => {
 		const { port, stop } = await startServer((_, res) => {
 			res.writeHead(206, { 'Content-Range': 'bytes 5-9/100', 'Content-Length': 5 });
