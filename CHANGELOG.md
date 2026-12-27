@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-27
+
+### Features
+
+- add IndexCache, which limits the tile indexes of several containers together ([b3d8e97](https://github.com/versatiles-org/node-versatiles-container/commit/b3d8e972677adbbc870e99cbc3e51a966c49d540))
+
+### CI/CD
+
+- remove the Safari badge, which also fails when no macOS runner is available ([146a9d1](https://github.com/versatiles-org/node-versatiles-container/commit/146a9d1eb8cb61742ff47dd5a22d8f3d3096b2b6))
+
 ## [2.3.0] - 2026-12-27
 
 ### Features

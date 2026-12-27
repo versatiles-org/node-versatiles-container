@@ -1,6 +1,6 @@
 {
 	"name": "@versatiles/container",
-	"version": "2.3.0",
+	"version": "2.4.0",
 	"description": "Reads VersaTiles containers in Node and in the browser, and shows them in MapLibre",
 	"scripts": {
 		"build:wasm": "docker build --output wasm wasm",
