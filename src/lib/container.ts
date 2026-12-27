@@ -307,6 +307,7 @@ export abstract class ContainerBase<T extends Uint8Array> {
 
 	async #readBlockIndex(): Promise<Map<string, Block>> {
 		const header = await this.getHeader();
+		if (header.blockIndexLength === 0) return new Map(); // a container without tiles
 
 		// read block_index buffer
 		let data = await this.read(header.blockIndexOffset, header.blockIndexLength);

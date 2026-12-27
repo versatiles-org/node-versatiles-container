@@ -534,6 +534,16 @@ describe('VersaTiles', () => {
 			);
 		}
 
+		it('accepts a container without tiles', async () => {
+			const header = Buffer.alloc(66);
+			header.write('versatiles_v02', 0, 'utf8');
+			const container = new Container(async (position, length) =>
+				header.subarray(position, position + length),
+			);
+			expect(await container.getTile(0, 0, 0)).toBeNull();
+			expect(await container.getMetadata()).toBeUndefined();
+		});
+
 		it('accepts distinct blocks', async () => {
 			const container = containerWithBlocks([
 				{ level: 0, column: 0, row: 0, range: [0, 0, 0, 0] },
