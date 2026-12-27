@@ -19,7 +19,7 @@ import type { Reader } from './reader.js';
  */
 export default function getFileReader(filename: string): Reader {
 	const fd = fs.openSync(filename, 'r');
-	const { size } = fs.statSync(filename);
+	const { size } = fs.fstatSync(fd);
 
 	/**
 	 * Reads a chunk of data from the file at the specified position and length.
@@ -63,9 +63,18 @@ export default function getFileReader(filename: string): Reader {
 					position,
 					length,
 				},
-				(err, _, buf) => {
+				(err, bytesRead, buf) => {
 					if (err) {
 						reject(err);
+						return;
+					}
+					// the rest of the buffer would be zeros
+					if (bytesRead !== length) {
+						reject(
+							new Error(
+								`Read only ${bytesRead} of ${length} bytes at position ${position}: the file has become shorter since it was opened`,
+							),
+						);
 						return;
 					}
 					resolve(buf);

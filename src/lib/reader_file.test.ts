@@ -1,4 +1,6 @@
-import { statSync } from 'fs';
+import { mkdtempSync, rmdirSync, statSync, truncateSync, unlinkSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import getFileReader from './reader_file.js';
 import { describe, expect, it } from 'vitest';
 
@@ -39,6 +41,18 @@ describe('getFileReader', () => {
 			`Read range out of bounds: The requested range ends at position ${size + 3}, which exceeds the file's limit of ${size} bytes.`,
 		);
 		await expect(read(size - 5, 8)).rejects.toThrow(RangeError);
+	});
+
+	it('rejects when the file has become shorter since it was opened', async () => {
+		const folder = mkdtempSync(join(tmpdir(), 'versatiles-'));
+		const filename = join(folder, 'test.bin');
+		writeFileSync(filename, 'abcdefghij');
+		const reader = getFileReader(filename);
+		truncateSync(filename, 4);
+		await expect(reader(2, 5)).rejects.toThrow('Read only 2 of 5 bytes at position 2');
+		await reader.close?.();
+		unlinkSync(filename);
+		rmdirSync(folder);
 	});
 
 	it('rejects the promise when attempting to read a non-existing file', () => {
