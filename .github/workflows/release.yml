@@ -18,8 +18,9 @@ concurrency:
 
 jobs:
   build:
-    uses: versatiles-org/node-release-tool/.github/workflows/release.yml@v2.23.1
+    uses: versatiles-org/node-release-tool/.github/workflows/release.yml@v3.0.1
     permissions:
+      actions: read # CI runs of the tagged commit
       contents: read
 
   # npm only accepts trusted publishing from the workflow file configured on npmjs.com,
