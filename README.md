@@ -4,7 +4,9 @@
 [![CI status](https://img.shields.io/github/actions/workflow/status/versatiles-org/node-versatiles-container/ci.yml)](https://github.com/versatiles-org/node-versatiles-container/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Unlicense-green)](LICENSE)
 
-A client library for [VersaTiles containers](https://github.com/versatiles-org/versatiles-spec).
+Reads [VersaTiles containers](https://github.com/versatiles-org/versatiles-spec) in Node and in the browser: from local
+files, from web servers, or from any other source. In the browser, it can also show them in
+[MapLibre](https://maplibre.org) without a tile server.
 
 # Install
 
@@ -12,7 +14,7 @@ A client library for [VersaTiles containers](https://github.com/versatiles-org/v
 
 In Node, it requires version 22.15 or newer, since Zstandard decompression uses the built-in `node:zlib` zstd support.
 
-# Usage Examples
+# Usage in Node
 
 ## Basic: read a tile and write to disk
 
@@ -78,6 +80,17 @@ if (!tile) {
 }
 ```
 
+## Cancel a tile
+
+`getTile` and `getTileUncompressed` take an `AbortSignal` as their last argument. When it aborts, the promise
+rejects. The browser version also stops the download; in Node, only a custom reader can do that.
+
+```ts
+const controller = new AbortController();
+const promise = container.getTile(z, x, y, controller.signal);
+controller.abort();
+```
+
 ## Custom reader (e.g. S3, in-memory)
 
 For custom storage backends, implement the `Reader` interface:
@@ -86,10 +99,10 @@ For custom storage backends, implement the `Reader` interface:
 import type { Reader } from "@versatiles/container";
 import { Container } from "@versatiles/container";
 
-const myReader: Reader = async (offset, length) => {
+const myReader: Reader = async (position, length) => {
   // e.g. fetch from an S3 bucket or read from a typed array
   const buffer = Buffer.alloc(length);
-  // … fill buffer with data starting at offset …
+  // … fill buffer with data starting at position …
   return buffer;
 };
 
@@ -129,6 +142,15 @@ const map = new Map({
 The zoom levels, the bounds and the attribution come from the container. Use `type: "vector"` for vector
 tiles and `type: "raster-dem"` for elevation data.
 
+If you bundle MapLibre 6 yourself, it also needs the URL of its worker. With Vite:
+
+```ts
+import { setWorkerUrl } from "maplibre-gl";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+
+setWorkerUrl(workerUrl);
+```
+
 ## Read tiles
 
 The browser has a `Container` with the same methods as the one for Node. It takes a URL or a custom reader,
@@ -147,6 +169,8 @@ const tile = await container.getTileUncompressed(z, x, y);
 
 - Every container uses Brotli. Browsers that can't decompress it themselves, such as Chrome, load a WASM
   decoder of about 210 KB once. If your site has a Content Security Policy, it must allow `'wasm-unsafe-eval'` for them.
+- The browser's cache is bypassed, because Chrome would load the tiles one after the other with it. So everything
+  is loaded again after a page reload.
 - Tiles compressed with Zstandard can't be decompressed in the browser.
 - The index of a block of up to 256×256 tiles is loaded as a whole, which can take more than 400 KB. That is fine for
   previews; use a tile server for busy maps.

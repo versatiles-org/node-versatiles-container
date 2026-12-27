@@ -5,25 +5,10 @@
  * typically used for storing geospatial tile data in a compressed, optimized format. The module supports
  * multiple file and compression formats.
  *
- * Dependencies:
- * - `ContainerBase`: Finds the tiles and metadata in a container, independent of the platform.
- * - `HttpReader` and `FileReader`: Adapters for reading data from HTTP/HTTPS URLs or local files, respectively.
- * - `decompress`: Utility for decompressing tile data in supported formats.
- * - Type definitions (`Block`, `Compression`, `Format`, `Header`, `OpenOptions`, `Reader`, and `TileIndex`)
- *   from the module's `interfaces.js` file to ensure type safety and consistency.
+ * `Container` is the class to start with. Its methods `getHeader`, `getMetadata`, `getTile` and
+ * `getTileUncompressed` read from a URL, a local file or a custom `Reader`.
  *
- * Exported Constants:
- * - `FORMATS`: Supported tile formats, including image formats (e.g., PNG, JPG) and vector formats (e.g., MVT, MLT).
- * - `COMPRESSIONS`: Available compression types, including 'raw' (no compression), 'gzip', 'br' (Brotli) and 'zstd' (Zstandard).
- * - `MIMETYPES`: Maps supported tile formats to their respective MIME types for handling and delivery.
- *
- * Exported Types:
- * - The module re-exports `Compression`, `Format`, `Header`, `OpenOptions`, and `Reader` types for use in other modules.
- *
- * Primary Class:
- * - `Container`: A main wrapper class that provides methods to access tile data, metadata, and configuration settings
- *   for `.versatiles` containers. Methods include `getHeader`, `getMetadata`, `getTile`, and `getTileUncompressed`,
- *   which enable detailed control and retrieval of tile information, metadata, and decompressed content.
+ * This is the version for Node. The one for the browser is `@versatiles/container/browser`.
  *
  * @example
  * ```ts
@@ -51,12 +36,12 @@ export type {
 export type { Reader } from './lib/reader.js';
 
 /**
- * The `VersaTiles` class is a wrapper around a `.versatiles` container file. It provides methods
+ * The `Container` class is a wrapper around a `.versatiles` container file. It provides methods
  * to access tile data, metadata, and other properties within the container.
  */
 export class Container extends ContainerBase<Buffer> {
 	/**
-	 * Constructs a new instance of the VersaTiles class.
+	 * Opens a container.
 	 *
 	 * @param source - The data source for the tiles. This can be a URL starting with `http://` or `https://`,
 	 * a path to a local file, or a custom `Reader` function that reads data chunks based on offset and length.

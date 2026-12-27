@@ -1,7 +1,7 @@
 {
 	"name": "@versatiles/container",
 	"version": "2.1.2",
-	"description": "A client library for reading VersaTiles containers",
+	"description": "Reads VersaTiles containers in Node and in the browser, and shows them in MapLibre",
 	"scripts": {
 		"build": "rm -rf dist && tsc -p tsconfig.build.json && npm run doc-graph",
 		"check": "npm run format:check && npm run lint && npm run build && npm run test",
@@ -58,10 +58,12 @@
 		"node": ">= 22.15"
 	},
 	"keywords": [
+		"browser",
 		"cloudtiles",
 		"geo",
 		"gis",
 		"map",
+		"maplibre",
 		"maps",
 		"mapserver",
 		"maptiles",
