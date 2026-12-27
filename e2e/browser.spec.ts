@@ -94,4 +94,12 @@ test('shows containers in MapLibre', async ({ page, browserName }) => {
 		expect.soft(await hasBrotli(page)).toBe(native);
 		expect.soft(wasm).toHaveLength(native ? 0 : 1);
 	});
+
+	await test.step('decompresses Zstandard with the WASM decoder', async () => {
+		wasm.length = 0;
+		const text = await page.evaluate(() => window.readText('dummy-zstd.versatiles', 1, 0, 1));
+		expect.soft(text).toBe('tile 1/0/1');
+		// no browser has a native one yet
+		expect.soft(wasm.filter((file) => file.includes('zstd'))).toHaveLength(1);
+	});
 });

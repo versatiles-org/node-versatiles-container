@@ -2,7 +2,7 @@
 import { addProtocol, Map, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { createProtocol } from '../../dist/browser.js';
+import { Container, createProtocol } from '../../dist/browser.js';
 
 declare global {
 	interface Window {
@@ -10,6 +10,8 @@ declare global {
 		/** Whether the map has loaded and drawn everything. */
 		idle: boolean;
 		errors: string[];
+		/** Reads a tile that contains text. */
+		readText: (file: string, z: number, x: number, y: number) => Promise<string>;
 	}
 }
 
@@ -47,3 +49,9 @@ window.map = new Map({
 });
 window.map.on('error', ({ error }) => window.errors.push(error.message));
 void window.map.once('idle', () => (window.idle = true));
+
+window.readText = async (file, z, x, y) => {
+	const container = new Container(new URL(file, location.href).href);
+	const tile = await container.getTileUncompressed(z, x, y);
+	return new TextDecoder().decode(tile ?? undefined);
+};

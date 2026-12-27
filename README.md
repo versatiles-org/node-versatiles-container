@@ -176,9 +176,10 @@ const tile = await container.getTileUncompressed(z, x, y);
 
 - Every container uses Brotli. Browsers that can't decompress it themselves, such as Chrome, load a WASM
   decoder of about 210 KB once. If your site has a Content Security Policy, it must allow `'wasm-unsafe-eval'` for them.
+- No browser decompresses Zstandard itself yet. So for containers that use it, every browser loads a WASM decoder of about
+  80 KB once, which needs the same permission.
 - The browser's cache is bypassed, because Chrome would load the tiles one after the other with it. So everything
   is loaded again after a page reload.
-- Tiles compressed with Zstandard can't be decompressed in the browser.
 - The index of a block of up to 256×256 tiles is loaded as a whole, which can take more than 400 KB. That is fine for
   previews; use a tile server for busy maps.
 
@@ -203,24 +204,26 @@ subgraph 0["src"]
 subgraph 2["lib"]
 3["container.ts"]
 4["decompress_browser.ts"]
-5["maplibre.ts"]
-6["reader_fetch.ts"]
-8["decompress.ts"]
-9["reader_file.ts"]
-A["reader_http.ts"]
-B["interfaces.ts"]
-C["reader.ts"]
+5["zstd_browser.ts"]
+6["maplibre.ts"]
+7["reader_fetch.ts"]
+9["decompress.ts"]
+A["reader_file.ts"]
+B["reader_http.ts"]
+C["interfaces.ts"]
+D["reader.ts"]
 end
-7["index.ts"]
+8["index.ts"]
 end
 1-->3
 1-->4
-1-->5
 1-->6
-7-->3
-7-->8
-7-->9
-7-->A
+1-->7
+4-->5
+8-->3
+8-->9
+8-->A
+8-->B
 
 class 0,2 subgraphs;
 classDef subgraphs fill-opacity:0.1, fill:#888, color:#888, stroke:#888;

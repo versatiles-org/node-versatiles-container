@@ -1,15 +1,20 @@
 import type { Compression } from './interfaces.js';
+import { loadZstdDecoder } from './zstd_browser.js';
 
-type BrotliDecoder = (data: Uint8Array) => Uint8Array;
+type Decoder = (data: Uint8Array) => Uint8Array;
 
-let brotliDecoder: Promise<BrotliDecoder> | undefined;
+/** The compressions that not every browser can decompress itself. */
+const DECODERS = {
+	br: { format: 'brotli', load: once('Brotli', loadBrotliDecoder) },
+	zstd: { format: 'zstd', load: once('Zstandard', loadZstdDecoder) },
+};
 
 /**
- * Decompresses data in the browser. Gzip is built into every current browser. Brotli is used
- * from the browser where it has it; the others load a WASM decoder the first time they need it.
+ * Decompresses data in the browser. Gzip is built into every current browser. Brotli and Zstandard
+ * are used from the browser where it has them; the others load a WASM decoder the first time they
+ * need it.
  *
- * @throws If the data can't be decompressed, or if its compression is not supported. That
- *   includes Zstandard, which most browsers can't decompress.
+ * @throws If the data can't be decompressed, or if its compression is not supported.
  */
 export async function decompress(data: Uint8Array, compression: Compression): Promise<Uint8Array> {
 	switch (compression) {
@@ -17,17 +22,15 @@ export async function decompress(data: Uint8Array, compression: Compression): Pr
 			return data;
 		case 'gzip':
 			return run(data, compression, () => pipe(data, new DecompressionStream('gzip')));
-		case 'br': {
-			const stream = getNativeBrotli();
+		case 'br':
+		case 'zstd': {
+			const { format, load } = DECODERS[compression];
+			const stream = getNative(format);
 			if (stream) return run(data, compression, () => pipe(data, stream));
 
-			const decode = await getBrotliDecoder();
+			const decode = await load();
 			return run(data, compression, () => decode(data));
 		}
-		case 'zstd':
-			throw new Error(
-				`Can not decompress buffer (length=${data.length}): "zstd" is not supported in the browser`,
-			);
 		default:
 			throw new Error(
 				`Can not decompress buffer (length=${data.length}): unsupported compression "${String(compression)}"`,
@@ -57,24 +60,27 @@ async function pipe(data: Uint8Array, stream: DecompressionStream): Promise<Uint
 }
 
 /** The constructor throws a `TypeError` in browsers that don't know the format. */
-function getNativeBrotli(): DecompressionStream | undefined {
+function getNative(format: string): DecompressionStream | undefined {
 	try {
-		return new DecompressionStream('brotli');
+		return new DecompressionStream(format as 'brotli');
 	} catch {
 		return undefined;
 	}
 }
 
-function getBrotliDecoder(): Promise<BrotliDecoder> {
-	brotliDecoder ??= loadBrotliDecoder().catch((cause: unknown) => {
-		// make a new attempt the next time
-		brotliDecoder = undefined;
-		throw new Error(`Can not load the Brotli decoder: ${messageOf(cause)}`, { cause });
-	});
-	return brotliDecoder;
+/** Loads a decoder only once. If that fails, the next call makes a new attempt. */
+function once(name: string, load: () => Promise<Decoder>): () => Promise<Decoder> {
+	let decoder: Promise<Decoder> | undefined;
+	return () => {
+		decoder ??= load().catch((cause: unknown) => {
+			decoder = undefined;
+			throw new Error(`Can not load the ${name} decoder: ${messageOf(cause)}`, { cause });
+		});
+		return decoder;
+	};
 }
 
-async function loadBrotliDecoder(): Promise<BrotliDecoder> {
+async function loadBrotliDecoder(): Promise<Decoder> {
 	const module = await import('brotli-dec-wasm/web');
 	await module.default();
 	return module.decompress;
