@@ -17,8 +17,10 @@ export default [
 	{
 		ignores: [
 			'coverage/**/*.*',
-			'dist/**/*.*',
+			'**/dist/**/*.*',
 			'docs/**/*.*',
+			'playwright-report/',
+			'test-results/',
 		]
 	},
 	{
