@@ -1,0 +1,27 @@
+name: Zstandard release check
+
+# Dependabot can't see the source of the Zstandard decoder in wasm/Dockerfile, so this looks for a
+# new release once a week and opens an issue with everything the update needs.
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: Check for a new Zstandard release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Compare with the latest release
+        run: .github/scripts/check-zstd.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
